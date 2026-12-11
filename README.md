@@ -1,0 +1,56 @@
+# A Typesense PHP client
+
+[![Latest Version on Packagist](https://img.shields.io/packagist/v/yb/typesense.svg?style=flat-square)](https://packagist.org/packages/yb/typesense)
+[![Tests](https://github.com/yb/typesense/actions/workflows/run-tests.yml/badge.svg)](https://github.com/yb/typesense/actions/workflows/run-tests.yml)
+[![Total Downloads](https://img.shields.io/packagist/dt/yb/typesense.svg?style=flat-square)](https://packagist.org/packages/yb/typesense)
+
+A Typesense PHP client for interacting with Typesense search engine.
+
+## Support us
+
+[<img src="https://spatie.be/github-ad-image/typesense.jpg" width="419px" />](https://spatie.be/github-ad-click/typesense)
+
+We invest a lot of resources into creating [best in class open source packages](https://spatie.be/open-source). You can support us by [buying one of our paid products](https://spatie.be/open-source/support-us).
+
+We highly appreciate you sending us a postcard from your hometown, mentioning which of our package(s) you are using. You'll find our address on [our contact page](https://spatie.be/about-us). We publish all received postcards on [our virtual postcard wall](https://spatie.be/open-source/postcards).
+
+## Installation
+
+You can install the package via composer:
+
+```bash
+composer require yb/typesense
+```
+
+## Usage
+
+```php
+$typesense = new Yb\Typesense\SkeletonClass();
+```
+
+## Testing
+
+```bash
+composer test
+```
+
+## Changelog
+
+Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.
+
+## Contributing
+
+Please see [CONTRIBUTING](https://github.com/spatie/.github/blob/main/CONTRIBUTING.md) for details.
+
+## Security Vulnerabilities
+
+Please review [our security policy](../../security/policy) on how to report security vulnerabilities.
+
+## Credits
+
+- [Youssef Bibawy](https://github.com/yb)
+- [All Contributors](../../contributors)
+
+## License
+
+The MIT License (MIT). Please see [License File](LICENSE.md) for more information.
