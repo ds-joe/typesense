@@ -2,12 +2,20 @@
 
 namespace Yb\Typesense;
 
+use Yb\Typesense\Data\Schema\Connection;
 use Yb\Typesense\Repositories\TypesenseRepository;
 use Yb\Typesense\Transformers\TypesenseTransformer;
 use Yb\Typesense\Validators\TypesenseValidator;
 
 class Typesense
 {
+
+  /**
+   * Connection instance
+   *
+   * @var Connection
+   */
+  private Connection $connection;
 
   /**
    * Validator instance
@@ -33,19 +41,44 @@ class Typesense
   /**
    * Constructor
    *
+   * @param Connection $connection
    * @param ?TypesenseValidator $validator Optional validator instance
    * @param ?TypesenseTransformer $transformer Optional transformer instance
    * @param ?TypesenseRepository $repository Optional repository instance
    * @return void
    */
   public function __construct(
+    Connection $connection,
     ?TypesenseValidator $validator = null,
     ?TypesenseTransformer $transformer = null,
     ?TypesenseRepository $repository = null
   ) {
+    $this->connection = $connection;
     $this->validator = $validator;
     $this->transformer = $transformer;
     $this->repository = $repository;
+  }
+
+  /**
+   * Set connection instance
+   *
+   * @param Connection $connection
+   * @return self
+   */
+  public function setConnection(Connection $connection): self
+  {
+    $this->connection = $connection;
+    return $this;
+  }
+
+  /**
+   * Get connection instance
+   *
+   * @return Connection
+   */
+  public function connection(): Connection
+  {
+    return $this->connection;
   }
 
   /**

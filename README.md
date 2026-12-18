@@ -24,9 +24,39 @@ composer require yb/typesense
 
 ## Usage
 
+Connection settings are plain arrays. `TypesenseConfig` validates and normalizes them into the shape expected by the Typesense client:
+
 ```php
-$typesense = new Yb\Typesense\SkeletonClass();
+use Typesense\Client as TypesenseClient;
+use Yb\Typesense\Data\Config\TypesenseConfig;
+
+$config = TypesenseConfig::fromArray([
+    'api_key' => 'xyz',
+    'nodes' => [
+        [
+            'host' => 'localhost',
+            'port' => '8108',
+            'path' => '',
+            'protocol' => 'http',
+        ],
+    ],
+    'healthcheck_interval_seconds' => 30,
+    'num_retries' => 3,
+    'retry_interval_seconds' => 1,
+]);
+
+$client = new TypesenseClient($config->toClientConfig());
 ```
+
+Or load the settings from a config file:
+
+```php
+$config = TypesenseConfig::fromArray(require __DIR__ . '/config/typesense.php');
+```
+
+An example config lives in [`config/typesense.php`](config/typesense.php), and [`index.php`](index.php) shows the full connection flow.
+
+`nearest_node` is optional and only useful when connecting to a multi-node (Raft) cluster. `connection_timeout_seconds` is accepted for compatibility, but typesense-php 6.1 does not support it.
 
 ## Testing
 
