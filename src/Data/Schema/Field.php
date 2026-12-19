@@ -176,8 +176,8 @@ class Field
     ?string $reference = null,
     bool $facet = false,
     bool $searchable = false,
-    bool $optional = true,
-    bool $index = true,
+    bool $optional = false,
+    bool $index = false,
     bool $sortable = false,
     bool $infix = false,
   ) {

@@ -10,7 +10,7 @@
  * Typesense config shape, but typesense-php 6.1 does not support it.
  */
 return [
-  'api_key' => 'xyz',
+  'api_key' => 'gEMZ6y9IrrHZBrpebnrqm0qM1YzTEehZMndQPVQcgjHk522X',
   'nodes' => [
     [
       'host' => 'localhost',
