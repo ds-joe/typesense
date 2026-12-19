@@ -58,6 +58,33 @@ An example config lives in [`config/typesense.php`](config/typesense.php), and [
 
 `nearest_node` is optional and only useful when connecting to a multi-node (Raft) cluster. `connection_timeout_seconds` is accepted for compatibility, but typesense-php 6.1 does not support it.
 
+### Building a search query
+
+`Query` builds Typesense search parameters fluently, and `TypesenseQueryTransformer` renders them into the flat array the search endpoint expects:
+
+```php
+use Yb\Typesense\Data\Query\Query;
+use Yb\Typesense\Enums\Query\QueryFilterTypeEnum;
+use Yb\Typesense\Enums\Query\QuerySortTypeEnum;
+use Yb\Typesense\Transformers\TypesenseQueryTransformer;
+
+$query = (new Query('users'))
+    ->search('john')
+    ->queryBy(['username', 'email'])
+    ->filterBy('status', 'active', QueryFilterTypeEnum::EXACT)
+    ->sortBy('created_at', QuerySortTypeEnum::DESC)
+    ->paginate(15);
+
+$params = (new TypesenseQueryTransformer())->toSearchParams($query);
+```
+
+The document repository runs it for you, and keeps a raw escape hatch:
+
+```php
+$results = $typesense->repository()->document()->search($query);
+$raw = $typesense->repository()->document()->searchRaw('users', ['q' => 'john', 'query_by' => 'username']);
+```
+
 ## Testing
 
 ```bash

@@ -8,7 +8,7 @@ use Yb\Typesense\Enums\Query\QueryIncludeStrategyEnum;
  * One field returned by a search, optionally reached through a joined collection.
  *
  * A value holder only — the `include_fields` formatting rules live in
- * TypesenseManagerQueryTransformer.
+ * {@see \Yb\Typesense\Transformers\TypesenseQueryTransformer}.
  */
 class QueryInclude
 {

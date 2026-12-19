@@ -96,7 +96,7 @@ class Query
   public function filterBy(
     string $field,
     string|int|float|bool|array $value,
-    QueryFilterTypeEnum $type = QueryFilterTypeEnum::DEFAULT ,
+    QueryFilterTypeEnum $type = QueryFilterTypeEnum::DEFAULT,
     QueryFilterConditionEnum $condition = QueryFilterConditionEnum::AND
   ): self {
     $existingFilters = $this->parameters->get(QueryParameterEnum::FILTER_BY, []);
@@ -212,7 +212,7 @@ class Query
    * @param int $page    1-based page number to retrieve.
    * @return self
    */
-  public function paginate(int $perPage = 15, int $page = 1): self
+  public function paginate(int $perPage = 10, int $page = 1): self
   {
     # Remove limit and offset because it does not supported with pagination.
     $this->parameters->remove(QueryParameterEnum::LIMIT);

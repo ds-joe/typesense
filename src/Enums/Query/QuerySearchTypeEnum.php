@@ -2,8 +2,6 @@
 
 namespace Yb\Typesense\Enums\Query;
 
-use App\Service\TypesenseManager\Data\Query\Query;
-
 /**
  * Matching mode applied to the main search term (`q`).
  */

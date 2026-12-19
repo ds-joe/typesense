@@ -1,6 +1,6 @@
 <?php
 
-namespace YB\Typesense\Data\Query;
+namespace Yb\Typesense\Data\Query;
 
 use InvalidArgumentException;
 

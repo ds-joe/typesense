@@ -4,8 +4,10 @@
 namespace Yb\Typesense\Repositories;
 
 use JsonException;
+use Yb\Typesense\Data\Query\Query;
 use Yb\Typesense\Enums\Document\DocumentImportActionEnum;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
+use Yb\Typesense\Transformers\TypesenseTransformer;
 
 class TypesenseDocumentRepository
 {
@@ -18,15 +20,78 @@ class TypesenseDocumentRepository
   private TypesenseCollectionRepository $collection;
 
   /**
+   * Master transformer instance
+   *
+   * @var ?TypesenseTransformer
+   */
+  private ?TypesenseTransformer $transformer = null;
+
+  /**
    * Constructor
    *
    * @param TypesenseCollectionRepository $collection
+   * @param ?TypesenseTransformer $transformer Optional master transformer instance
    * @return void
    */
   public function __construct(
-    TypesenseCollectionRepository $collection
+    TypesenseCollectionRepository $collection,
+    ?TypesenseTransformer $transformer = null
   ) {
     $this->collection = $collection;
+    $this->transformer = $transformer;
+  }
+
+  /**
+   * Set master transformer instance
+   *
+   * @param TypesenseTransformer $transformer
+   * @return self
+   */
+  public function setTransformer(TypesenseTransformer $transformer): self
+  {
+    $this->transformer = $transformer;
+    return $this;
+  }
+
+  /**
+   * Get master transformer instance, creating it on first access
+   *
+   * @return TypesenseTransformer
+   */
+  public function transformer(): TypesenseTransformer
+  {
+    return $this->transformer ??= new TypesenseTransformer();
+  }
+
+  /**
+   * Search the documents of a collection using a built query.
+   *
+   * @param Query $query The query to run; its collection name is the target.
+   * @return array The search result as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function search(Query $query): array
+  {
+    return $this->searchRaw(
+      $query->getCollectionName(),
+      $this->transformer()->query()->toSearchParams($query)
+    );
+  }
+
+  /**
+   * Search the documents of a collection with raw Typesense parameters.
+   *
+   * @param string $collection The collection name.
+   * @param array $params The Typesense search parameters.
+   * @return array The search result as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function searchRaw(string $collection, array $params): array
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents
+      ->search($params);
   }
 
   /**

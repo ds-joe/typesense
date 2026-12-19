@@ -47,8 +47,8 @@ class QueryFilter
   public function __construct(
     string $field,
     string|int|float|bool|array $value,
-    QueryFilterTypeEnum $type = QueryFilterTypeEnum::DEFAULT ,
-    QueryFilterConditionEnum $condition = QueryFilterConditionEnum::AND ,
+    QueryFilterTypeEnum $type = QueryFilterTypeEnum::DEFAULT,
+    QueryFilterConditionEnum $condition = QueryFilterConditionEnum::AND,
   ) {
     $this->setField($field);
     $this->value = $value;
