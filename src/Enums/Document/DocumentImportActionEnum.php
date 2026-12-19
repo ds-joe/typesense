@@ -28,9 +28,4 @@ enum DocumentImportActionEnum: string
    * Create the document when missing, otherwise merge the given fields into it.
    */
   case EMPLACE = 'emplace';
-
-  /**
-   * Delete the document matching each `id`.
-   */
-  case DELETE = 'delete';
 }
