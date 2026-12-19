@@ -87,7 +87,7 @@ class Connection
    *
    * @return TypesenseClient Active Typesense client instance.
    */
-  public function connection(): TypesenseClient
+  public function connect(): TypesenseClient
   {
     # Reuse the existing client if already created; otherwise instantiate lazily.
     return $this->client ??= new TypesenseClient($this->config->toClientConfig());

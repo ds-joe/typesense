@@ -31,6 +31,7 @@ psalm.xml
 testbench.yaml
 /docs
 /coverage
+/config
 
 # Testing file
 _test.php

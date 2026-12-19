@@ -144,7 +144,7 @@ class Typesense
    */
   public function repository(): TypesenseRepository
   {
-    return $this->repository ??= new TypesenseRepository();
+    return $this->repository ??= new TypesenseRepository($this->connection);
   }
 
 
