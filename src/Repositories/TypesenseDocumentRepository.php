@@ -3,28 +3,227 @@
 
 namespace Yb\Typesense\Repositories;
 
-use Yb\Typesense\Data\Connection\Connection;
+use JsonException;
+use Yb\Typesense\Enums\Document\DocumentImportActionEnum;
+use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
 
 class TypesenseDocumentRepository
 {
 
   /**
-   * Connection instance
+   * Collection repository instance
    *
-   * @var Connection
+   * @var TypesenseCollectionRepository
    */
-  private Connection $connection;
+  private TypesenseCollectionRepository $collection;
 
   /**
    * Constructor
    *
-   * @param Connection $connection
+   * @param TypesenseCollectionRepository $collection
    * @return void
    */
   public function __construct(
-    Connection $connection
+    TypesenseCollectionRepository $collection
   ) {
-    $this->connection = $connection;
+    $this->collection = $collection;
+  }
+
+  /**
+   * Retrieve a single document by id.
+   *
+   * @param string $collection The collection name.
+   * @param string $id The document id.
+   * @return array The document as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function get(string $collection, string $id): array
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents[$id]
+      ->retrieve();
+  }
+
+  /**
+   * Retrieve every document of a collection.
+   *
+   * Exports the collection as JSONL and decodes each line, so the whole
+   * collection is fetched in one request instead of paginating searches.
+   * Optional export parameters (e.g. `filter_by`) narrow the result.
+   *
+   * @param string $collection The collection name.
+   * @param array $queryParams Optional Typesense export parameters.
+   * @return array<int, array<string, mixed>> The decoded documents.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   * @throws JsonException If an exported line is not valid JSON.
+   */
+  public function all(string $collection, array $queryParams = []): array
+  {
+    $export = $this->export($collection, $queryParams);
+
+    if (trim($export) === '') {
+      return [];
+    }
+
+    return array_map(
+      static fn (string $line) => json_decode($line, true, 512, JSON_THROW_ON_ERROR),
+      explode("\n", trim($export))
+    );
+  }
+
+  /**
+   * Create a document in a collection.
+   *
+   * @param string $collection The collection name.
+   * @param array $document The document to index.
+   * @return array The created document as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function create(string $collection, array $document): array
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents
+      ->create($document);
+  }
+
+  /**
+   * Create or replace a document in a collection.
+   *
+   * @param string $collection The collection name.
+   * @param array $document The document to upsert.
+   * @return array The upserted document as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function upsert(string $collection, array $document): array
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents
+      ->upsert($document);
+  }
+
+  /**
+   * Partially update a single document by id.
+   *
+   * @param string $collection The collection name.
+   * @param string $id The document id.
+   * @param array $document The fields to merge into the document.
+   * @return array The updated document as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function update(string $collection, string $id, array $document): array
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents[$id]
+      ->update($document);
+  }
+
+  /**
+   * Partially update every document matching a filter.
+   *
+   * @param string $collection The collection name.
+   * @param array $document The fields to merge into the matching documents.
+   * @param string $filterBy The Typesense filter expression.
+   * @return array The update result as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function updateBy(string $collection, array $document, string $filterBy): array
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents
+      ->update($document, ['filter_by' => $filterBy]);
+  }
+
+  /**
+   * Delete a document by id.
+   *
+   * @param string $collection The collection name.
+   * @param string $id The document id.
+   * @return array The deleted document as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function delete(string $collection, string $id): array
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents[$id]
+      ->delete();
+  }
+
+  /**
+   * Delete every document matching a filter.
+   *
+   * @param string $collection The collection name.
+   * @param string $filterBy The Typesense filter expression.
+   * @return array The deletion result as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function deleteBy(string $collection, string $filterBy): array
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents
+      ->delete(['filter_by' => $filterBy]);
+  }
+
+  /**
+   * Delete every document in a collection.
+   *
+   * @param string $collection The collection name.
+   * @return array The deletion result as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function truncate(string $collection): array
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents
+      ->delete(['truncate' => true]);
+  }
+
+  /**
+   * Import documents in bulk.
+   *
+   * @param string $collection The collection name.
+   * @param array $documents The documents to import.
+   * @param DocumentImportActionEnum $action The action applied to every document.
+   * @param int $batchSize The number of documents sent per request.
+   * @return mixed The per-document results as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function import(
+    string $collection,
+    array $documents,
+    DocumentImportActionEnum $action = DocumentImportActionEnum::UPSERT,
+    int $batchSize = 500
+  ): mixed {
+    return $this->collection
+      ->collection($collection)
+      ->documents
+      ->import($documents, [
+        'action' => $action->value,
+        'batch_size' => $batchSize,
+      ]);
+  }
+
+  /**
+   * Export every document of a collection as JSONL.
+   *
+   * @param string $collection The collection name.
+   * @param array $queryParams Optional Typesense export parameters.
+   * @return string The documents in JSONL format.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function export(string $collection, array $queryParams = []): string
+  {
+    return $this->collection
+      ->collection($collection)
+      ->documents
+      ->export($queryParams);
   }
 
 }

@@ -110,7 +110,7 @@ class TypesenseRepository
    */
   public function document(): TypesenseDocumentRepository
   {
-    return $this->document ??= new TypesenseDocumentRepository($this->connection);
+    return $this->document ??= new TypesenseDocumentRepository($this->collection());
   }
 
 }

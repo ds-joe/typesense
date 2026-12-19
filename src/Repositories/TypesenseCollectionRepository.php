@@ -3,9 +3,10 @@
 
 namespace Yb\Typesense\Repositories;
 
+use Typesense\Collection as TypesenseCollection;
+use Yb\Typesense\Data\Connection\Connection;
 use Yb\Typesense\Data\Schema\Collection;
 use Yb\Typesense\Data\Schema\CollectionAlteration;
-use Yb\Typesense\Data\Connection\Connection;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionAlreadyExistsException;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
 
@@ -31,30 +32,29 @@ class TypesenseCollectionRepository
   }
 
   /**
-   * Determine whether a collection with the given name exists.
+   * Get the Typesense collection resource for the given name.
    *
-   * Lists the collection summaries once and matches by name, so callers can
-   * check existence without retrieving a collection that may not exist.
+   * Verifies the collection exists first, then returns the lightweight
+   * client-side handle; no request is sent until one of its operations runs.
    *
    * @param string $name The collection name.
-   * @return bool True when the collection exists, false otherwise.
+   * @return TypesenseCollection The collection resource.
+   * @throws TypesenseCollectionNotFoundException If no collection has that name.
    */
-  public function collection(string $name): bool
+  public function collection(string $name): TypesenseCollection
   {
-    foreach ($this->connection->connect()->collections->retrieve() as $collection) {
-      if (($collection['name'] ?? null) === $name) {
-        return true;
-      }
+    if (! $this->exists($name)) {
+      throw new TypesenseCollectionNotFoundException($name);
     }
 
-    return false;
+    return $this->connection->connect()->collections[$name];
   }
 
   /**
    * Retrieve a collection by name.
    *
-   * Verifies the collection exists first (see {@see self::collection()}), then
-   * returns its full definition from Typesense.
+   * Resolves the collection resource (which verifies existence) and returns
+   * its full definition from Typesense.
    *
    * @param string $name The collection name.
    * @return array<string, mixed> The collection definition returned by Typesense.
@@ -62,14 +62,7 @@ class TypesenseCollectionRepository
    */
   public function get(string $name): array
   {
-    if (! $this->collection($name)) {
-      throw new TypesenseCollectionNotFoundException($name);
-    }
-
-    return $this->connection
-      ->connect()
-      ->collections[$name]
-      ->retrieve();
+    return $this->collection($name)->retrieve();
   }
 
   /**
@@ -77,7 +70,7 @@ class TypesenseCollectionRepository
    *
    * The payload comes from the schema itself, so the collection is created exactly
    * as the model declared it. The name must not exist yet (checked with
-   * {@see self::collection()}); Typesense also rejects a `reference` field whose
+   * {@see self::exists()}); Typesense also rejects a `reference` field whose
    * target collection has not been created yet.
    *
    * @param Collection $collection The schema to create.
@@ -86,7 +79,7 @@ class TypesenseCollectionRepository
    */
   public function create(Collection $collection): mixed
   {
-    if ($this->collection($collection->getName())) {
+    if ($this->exists($collection->getName())) {
       throw new TypesenseCollectionAlreadyExistsException($collection->getName());
     }
 
@@ -115,10 +108,7 @@ class TypesenseCollectionRepository
   {
     $this->get($name);
 
-    return $this->connection
-      ->connect()
-      ->collections[$name]
-      ->update($alterations->toArray());
+    return $this->collection($name)->update($alterations->toArray());
   }
 
   /**
@@ -135,10 +125,27 @@ class TypesenseCollectionRepository
   {
     $this->get($name);
 
-    return $this->connection
-      ->connect()
-      ->collections[$name]
-      ->delete();
+    return $this->collection($name)->delete();
+  }
+
+  /**
+   * Determine whether a collection with the given name exists.
+   *
+   * Lists the collection summaries once and matches by name, so callers can
+   * check existence without retrieving a collection that may not exist.
+   *
+   * @param string $name The collection name.
+   * @return bool True when the collection exists, false otherwise.
+   */
+  private function exists(string $name): bool
+  {
+    foreach ($this->connection->connect()->collections->retrieve() as $collection) {
+      if (($collection['name'] ?? null) === $name) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
 }
