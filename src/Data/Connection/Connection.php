@@ -2,10 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Yb\Typesense\Data\Schema;
+namespace Yb\Typesense\Data\Connection;
 
 use Typesense\Client as TypesenseClient;
-use Yb\Typesense\Data\Config\Connection as ConnectionConfig;
 
 /**
  * Manages the lifecycle of a lazily initialized Typesense client instance.

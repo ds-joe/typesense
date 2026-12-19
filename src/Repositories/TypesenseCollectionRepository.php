@@ -5,7 +5,7 @@ namespace Yb\Typesense\Repositories;
 
 use Yb\Typesense\Data\Schema\Collection;
 use Yb\Typesense\Data\Schema\CollectionAlteration;
-use Yb\Typesense\Data\Schema\Connection;
+use Yb\Typesense\Data\Connection\Connection;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionAlreadyExistsException;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
 

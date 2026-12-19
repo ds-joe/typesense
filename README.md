@@ -24,13 +24,13 @@ composer require yb/typesense
 
 ## Usage
 
-Connection settings are plain arrays. `TypesenseConfig` validates and normalizes them into the shape expected by the Typesense client:
+Connection settings are plain arrays. `ConnectionConfig` validates and normalizes them into the shape expected by the Typesense client:
 
 ```php
 use Typesense\Client as TypesenseClient;
-use Yb\Typesense\Data\Config\TypesenseConfig;
+use Yb\Typesense\Data\Connection\ConnectionConfig;
 
-$config = TypesenseConfig::fromArray([
+$config = ConnectionConfig::fromArray([
     'api_key' => 'xyz',
     'nodes' => [
         [
@@ -51,7 +51,7 @@ $client = new TypesenseClient($config->toClientConfig());
 Or load the settings from a config file:
 
 ```php
-$config = TypesenseConfig::fromArray(require __DIR__ . '/config/typesense.php');
+$config = ConnectionConfig::fromArray(require __DIR__ . '/config/typesense.php');
 ```
 
 An example config lives in [`config/typesense.php`](config/typesense.php), and [`index.php`](index.php) shows the full connection flow.

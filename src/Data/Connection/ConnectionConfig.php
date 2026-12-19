@@ -1,6 +1,6 @@
 <?php
 
-namespace Yb\Typesense\Data\Config;
+namespace Yb\Typesense\Data\Connection;
 
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
@@ -10,7 +10,7 @@ use Psr\Log\LoggerInterface;
  *
  * @phpstan-type NodeConfig array{host: string, port: string, path: string, protocol: string}
  */
-final readonly class Connection
+final readonly class ConnectionConfig
 {
   /**
    * Supported node protocol lookup table.

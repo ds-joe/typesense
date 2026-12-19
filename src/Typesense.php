@@ -2,7 +2,7 @@
 
 namespace Yb\Typesense;
 
-use Yb\Typesense\Data\Schema\Connection;
+use Yb\Typesense\Data\Connection\Connection;
 use Yb\Typesense\Repositories\TypesenseRepository;
 use Yb\Typesense\Transformers\TypesenseTransformer;
 use Yb\Typesense\Validators\TypesenseValidator;
