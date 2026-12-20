@@ -63,7 +63,7 @@ class Collection
   public function __construct(
     string $name,
     array $fields = [],
-    string $default_sorting_field = 'created_at',
+    string $default_sorting_field = 'id',
     ?bool $enable_nested_fields = null,
   ) {
     $this->setName($name);
