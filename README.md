@@ -54,7 +54,7 @@ Or load the settings from a config file:
 $config = ConnectionConfig::fromArray(require __DIR__ . '/config/typesense.php');
 ```
 
-An example config lives in [`config/typesense.php`](config/typesense.php), and [`index.php`](index.php) shows the full connection flow.
+An example config lives in [`config/typesense.example.php`](config/typesense.example.php) (copy it to `config/typesense.php`, which is git-ignored), and [`index.php`](index.php) shows the full connection flow.
 
 `nearest_node` is optional and only useful when connecting to a multi-node (Raft) cluster. `connection_timeout_seconds` is accepted for compatibility, but typesense-php 6.1 does not support it.
 

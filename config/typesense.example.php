@@ -1,7 +1,10 @@
 <?php
 
 /*
- * Typesense connection settings.
+ * Example Typesense connection settings.
+ *
+ * Copy this file to `config/typesense.php` (which is git-ignored) and fill in
+ * your own values.
  *
  * `nearest_node` is only needed when connecting to a multi-node (Raft)
  * cluster; leave it out for a single node.
@@ -10,7 +13,7 @@
  * Typesense config shape, but typesense-php 6.1 does not support it.
  */
 return [
-  'api_key' => 'gEMZ6y9IrrHZBrpebnrqm0qM1YzTEehZMndQPVQcgjHk522X',
+  'api_key' => 'xyz',
   'nodes' => [
     [
       'host' => 'localhost',

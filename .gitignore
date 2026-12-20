@@ -31,7 +31,10 @@ psalm.xml
 testbench.yaml
 /docs
 /coverage
-/config
+
+# Local credentials; only the example config is tracked
+/config/*
+!/config/typesense.example.php
 
 # Testing file
 _test.php
