@@ -2,6 +2,9 @@
 
 namespace Yb\Typesense\Data\Schema;
 
+use InvalidArgumentException;
+use Yb\Typesense\Validators\TypesenseSchemaValidator;
+
 /**
  * A Typesense collection schema, declared by a model through
  * {@see \App\Service\TypesenseManager\Contracts\TypesenseCollectionContract}.
@@ -27,19 +30,21 @@ class Collection
    * A document may only carry declared fields, and Typesense rejects a document
    * that omits one that is not optional.
    *
-   * @var array<Field>
+   * @var list<Field>
    */
-  private array $fields;
+  private array $fields = [];
 
   /**
    * Field used to order results when a search names no `sort_by`.
    *
-   * Typesense requires this to be a numeric, non-optional field — which is why
-   * timestamps are indexed as `int64` rather than as formatted dates.
+   * Typesense requires this to be a numeric, non-optional, indexed field of the
+   * collection - which is why timestamps are indexed as `int64` rather than as
+   * formatted dates. `null` omits the setting and leaves the engine default in
+   * place.
    *
-   * @var string
+   * @var ?string
    */
-  private string $default_sorting_field;
+  private ?string $default_sorting_field = null;
 
   /**
    * Whether object fields are indexed.
@@ -56,19 +61,20 @@ class Collection
    *
    * @param string $name Collection name.
    * @param array<Field> $fields Fields the collection declares.
-   * @param string $default_sorting_field Numeric, non-optional field used as the default order.
+   * @param ?string $default_sorting_field Numeric, non-optional, indexed field used as the default order; null leaves it to Typesense.
    * @param ?bool $enable_nested_fields Whether object fields are indexed; null leaves it to Typesense.
    * @return void
+   * @throws InvalidArgumentException If a field entry is invalid or the default sorting field is not a declared numeric, non-optional, indexed field.
    */
   public function __construct(
     string $name,
     array $fields = [],
-    string $default_sorting_field = 'id',
+    ?string $default_sorting_field = null,
     ?bool $enable_nested_fields = null,
   ) {
     $this->setName($name);
-    $this->fields = $fields;
-    $this->default_sorting_field = $default_sorting_field;
+    $this->setFields($fields);
+    $this->setDefaultSortingField($default_sorting_field);
     $this->enable_nested_fields = $enable_nested_fields;
   }
 
@@ -97,7 +103,7 @@ class Collection
   /**
    * Get the declared fields.
    *
-   * @return array<Field>
+   * @return list<Field>
    */
   public function getFields(): array
   {
@@ -107,21 +113,33 @@ class Collection
   /**
    * Set the declared fields.
    *
+   * Re-validates the default sorting field against the new field list, since a
+   * field it pointed at may no longer exist.
+   *
    * @param array<Field> $fields
    * @return self
+   * @throws InvalidArgumentException If an entry is not a Field or the default sorting field no longer fits.
    */
   public function setFields(array $fields): self
   {
-    $this->fields = $fields;
+    TypesenseSchemaValidator::validateFields($fields);
+
+    $this->fields = array_values($fields);
+
+    # The default sorting field may point at a field that just disappeared.
+    if ($this->default_sorting_field !== null) {
+      TypesenseSchemaValidator::validateDefaultSortingField($this->fields, $this->default_sorting_field);
+    }
+
     return $this;
   }
 
   /**
    * Get the default sorting field.
    *
-   * @return string
+   * @return ?string
    */
-  public function getDefaultSortingField(): string
+  public function getDefaultSortingField(): ?string
   {
     return $this->default_sorting_field;
   }
@@ -129,12 +147,25 @@ class Collection
   /**
    * Set the default sorting field.
    *
-   * @param string $default_sorting_field
+   * An empty string is treated as `null`, which omits the setting entirely.
+   *
+   * @param ?string $default_sorting_field
    * @return self
+   * @throws InvalidArgumentException If the field is not a declared numeric, non-optional, indexed field.
    */
-  public function setDefaultSortingField(string $default_sorting_field): self
+  public function setDefaultSortingField(?string $default_sorting_field): self
   {
-    $this->default_sorting_field = $default_sorting_field;
+    $field = $default_sorting_field !== null ? trim($default_sorting_field) : null;
+
+    if ($field === null || $field === '') {
+      $this->default_sorting_field = null;
+
+      return $this;
+    }
+
+    TypesenseSchemaValidator::validateDefaultSortingField($this->fields, $field);
+    $this->default_sorting_field = $field;
+
     return $this;
   }
 
@@ -164,7 +195,8 @@ class Collection
    * Render the collection as a Typesense create-collection payload.
    *
    * Nested fields are resolved through their own {@see Field::toArray()}, so no
-   * transformer is needed to reach the API shape.
+   * transformer is needed to reach the API shape. The default sorting field is
+   * omitted when unset, leaving the choice to Typesense.
    *
    * @return array<string, mixed>
    */
@@ -174,10 +206,13 @@ class Collection
       'name' => $this->name,
       'fields' => array_map(
         fn(Field $field): array => $field->toArray(),
-        array_values($this->fields)
+        $this->fields
       ),
-      'default_sorting_field' => $this->default_sorting_field,
     ];
+
+    if ($this->default_sorting_field !== null) {
+      $payload['default_sorting_field'] = $this->default_sorting_field;
+    }
 
     if ($this->enable_nested_fields !== null) {
       $payload['enable_nested_fields'] = $this->enable_nested_fields;
