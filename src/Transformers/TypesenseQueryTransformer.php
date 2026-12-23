@@ -90,7 +90,7 @@ class TypesenseQueryTransformer
       $this->validator()->validateSearch($search);
 
       /** @var QuerySearch $search */
-      $params = $this->processSearch($search);
+      $params = $this->toSearchExpression($search);
     }
 
     if ($parameters->has(QueryParameterEnum::QUERY_BY)) {
@@ -117,7 +117,7 @@ class TypesenseQueryTransformer
       $this->validator()->validateFilters($filters);
 
       /** @var array<int, QueryFilter> $filters */
-      $params[QueryParameterEnum::FILTER_BY->value] = $this->processFilters($filters);
+      $params[QueryParameterEnum::FILTER_BY->value] = $this->toFilterExpression($filters);
     }
 
     if ($parameters->has(QueryParameterEnum::SORT_BY)) {
@@ -126,7 +126,7 @@ class TypesenseQueryTransformer
       $this->validator()->validateSorts($sorts);
 
       /** @var array<int, QuerySort> $sorts */
-      $params[QueryParameterEnum::SORT_BY->value] = $this->processSorts($sorts);
+      $params[QueryParameterEnum::SORT_BY->value] = $this->toSortExpression($sorts);
     }
 
     if ($parameters->has(QueryParameterEnum::INCLUDE_FIELDS)) {
@@ -135,7 +135,7 @@ class TypesenseQueryTransformer
       $this->validator()->validateIncludes($includes);
 
       /** @var array<int, QueryInclude> $includes */
-      $params[QueryParameterEnum::INCLUDE_FIELDS->value] = $this->processIncludes($includes);
+      $params[QueryParameterEnum::INCLUDE_FIELDS->value] = $this->toIncludeExpression($includes);
     }
 
     if ($parameters->has(QueryParameterEnum::PAGINATE)) {
@@ -169,7 +169,7 @@ class TypesenseQueryTransformer
    * @param QuerySearch $search The validated search term.
    * @return array<string, mixed> The rendered `q` and optional `prefix` keys.
    */
-  private function processSearch(QuerySearch $search): array
+  public function toSearchExpression(QuerySearch $search): array
   {
     if ($search->isWildcard()) {
       return [QueryParameterEnum::QUERY->value => '*'];
@@ -182,17 +182,33 @@ class TypesenseQueryTransformer
   }
 
   /**
-   * Render the validated filters into one `filter_by` expression.
+   * Render a filter input into one Typesense `filter_by` expression.
    *
-   * The first fragment is emitted bare; every later fragment is prefixed with
-   * the logical operator stored on that filter (`&&` or `||`).
+   * Accepts a raw expression string, a single {@see QueryFilter} or a list of
+   * QueryFilter instances. Raw strings are validated and trimmed; filter lists
+   * are validated per entry and composed. The first fragment is emitted bare;
+   * every later fragment is prefixed with the logical operator stored on that
+   * filter (`&&` or `||`).
    *
-   * @param array<int, QueryFilter> $filters The validated filters.
+   * @param string|QueryFilter|array<int, QueryFilter> $filter The filter input.
    * @return string The composed Typesense filter expression.
-   * @throws QueryProcessingException If a filter value is invalid.
+   * @throws QueryProcessingException If the expression is blank or a filter value is invalid.
    */
-  private function processFilters(array $filters): string
+  public function toFilterExpression(string|QueryFilter|array $filter): string
   {
+    # A raw expression is validated and passed through unchanged.
+    if (is_string($filter)) {
+      TypesenseQueryValidator::validateFilterExpression($filter);
+
+      return trim($filter);
+    }
+
+    # Normalize a single filter into a one-entry list.
+    $filters = $filter instanceof QueryFilter ? [$filter] : $filter;
+
+    # Validate the list shape before rendering it.
+    $this->validator()->validateFilters($filters);
+
     # Convert one validated value to its Typesense literal.
     $scalar = static fn (mixed $item): string => match (true) {
       # Booleans map to Typesense's literal true/false.
@@ -208,43 +224,43 @@ class TypesenseQueryTransformer
 
     $expression = '';
 
-    foreach ($filters as $index => $filter) {
+    foreach ($filters as $index => $queryFilter) {
       # Validate the value against the filter type.
-      $this->validator()->validateFilterValue($filter);
+      $this->validator()->validateFilterValue($queryFilter);
 
       # Re-index list values so range bounds and lists are read positionally.
-      $value = is_array($filter->getValue())
-        ? array_values($filter->getValue())
-        : $filter->getValue();
+      $value = is_array($queryFilter->getValue())
+        ? array_values($queryFilter->getValue())
+        : $queryFilter->getValue();
 
-      $fragment = match ($filter->getType()) {
+      $fragment = match ($queryFilter->getType()) {
         # Default match: prefix string terms with `*`, other scalars stay plain, lists are comma-joined.
         QueryFilterTypeEnum::DEFAULT => sprintf(
           '%s:%s',
-          $filter->getField(),
+          $queryFilter->getField(),
           is_array($value) ? $list($value) : $scalar($value) . (is_string($value) ? '*' : '')
         ),
         # Exact match: `field:=value`; lists are comma-joined.
         QueryFilterTypeEnum::EXACT => sprintf(
           '%s:=%s',
-          $filter->getField(),
+          $queryFilter->getField(),
           is_array($value) ? $list($value) : $scalar($value)
         ),
         # Range: the two validated bounds rendered as `field:[from..to]`.
         QueryFilterTypeEnum::RANGE => sprintf(
           '%s:[%s..%s]',
-          $filter->getField(),
+          $queryFilter->getField(),
           $scalar($value[0]),
           $scalar($value[1])
         ),
         # In: the validated non-empty list rendered as `field:[a,b,c]`.
-        QueryFilterTypeEnum::IN => sprintf('%s:[%s]', $filter->getField(), $list($value)),
+        QueryFilterTypeEnum::IN => sprintf('%s:[%s]', $queryFilter->getField(), $list($value)),
       };
 
       # Join the first fragment bare and prefix later ones with their logical condition.
       $expression .= $index === 0
         ? $fragment
-        : ' ' . $filter->getCondition()->toQueryString() . ' ' . $fragment;
+        : ' ' . $queryFilter->getCondition()->toQueryString() . ' ' . $fragment;
     }
 
     return $expression;
@@ -258,7 +274,7 @@ class TypesenseQueryTransformer
    * @param array<int, QuerySort> $sorts The validated sorts.
    * @return string The comma-separated `field:direction` rules.
    */
-  private function processSorts(array $sorts): string
+  public function toSortExpression(array $sorts): string
   {
     return implode(',', array_map(
       static fn (QuerySort $sort): string => sprintf('%s:%s', $sort->getField(), $sort->getType()->toQueryString()),
@@ -275,7 +291,7 @@ class TypesenseQueryTransformer
    * @param array<int, QueryInclude> $includes The validated includes.
    * @return string The comma-separated include fields.
    */
-  private function processIncludes(array $includes): string
+  public function toIncludeExpression(array $includes): string
   {
     return implode(',', array_map(static function (QueryInclude $include): string {
       $field = $include->getField();

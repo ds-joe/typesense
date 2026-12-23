@@ -2,12 +2,7 @@
 
 namespace Yb\Typesense\Data\Query;
 
-use Yb\Typesense\Enums\Query\QueryFilterConditionEnum;
-use Yb\Typesense\Enums\Query\QueryFilterTypeEnum;
-use Yb\Typesense\Enums\Query\QueryIncludeStrategyEnum;
 use Yb\Typesense\Enums\Query\QueryParameterEnum;
-use Yb\Typesense\Enums\Query\QuerySearchTypeEnum;
-use Yb\Typesense\Enums\Query\QuerySortTypeEnum;
 
 /**
  * Fluent query builder for constructing Typesense search parameters
@@ -64,20 +59,14 @@ class Query
   /**
    * Set the full-text search query (`q`) and token matching mode (`prefix`).
    *
-   * When omitted, the query compiler falls back to a match-all browse query (`q = '*'`).
-   *
-   * @param string              $term The search text to query (defaults to `*` for match-all).
-   * @param QuerySearchTypeEnum $type Token matching mode: `DEFAULT` for typeahead prefix matching,
-   *                                  or `EXACT` for whole-token matching.
+   * @param QuerySearch $search The search term and its token matching mode.
    * @return self
    */
-  public function search(
-    string $term = '*',
-    QuerySearchTypeEnum $type = QuerySearchTypeEnum::DEFAULT
-  ): self {
+  public function search(QuerySearch $search): self
+  {
     $this->parameters->set(
       QueryParameterEnum::QUERY,
-      new QuerySearch($term, $type)
+      $search
     );
     return $this;
   }
@@ -85,66 +74,39 @@ class Query
   /**
    * Append a filtering condition (`filter_by`) to narrow down matching documents.
    *
-   * Multiple calls stack filters together using the specified logical condition (AND/OR).
+   * The given field is applied to the filter before it is appended. Multiple
+   * calls stack filters together using each filter's logical condition (AND/OR).
    *
-   * @param string                        $field     The document field name to filter on.
-   * @param string|int|float|bool|array   $value     The value(s) to match against.
-   * @param QueryFilterTypeEnum           $type      The comparison operator/matching strategy (e.g., exact, range).
-   * @param QueryFilterConditionEnum      $condition Logical operator chaining this filter with previous ones (AND/OR).
+   * @param string      $field  The document field name to filter on.
+   * @param QueryFilter $filter The filter holding the value, type and condition.
    * @return self
    */
-  public function filterBy(
-    string $field,
-    string|int|float|bool|array $value,
-    QueryFilterTypeEnum $type = QueryFilterTypeEnum::DEFAULT,
-    QueryFilterConditionEnum $condition = QueryFilterConditionEnum::AND
-  ): self {
+  public function filterBy(string $field, QueryFilter $filter): self
+  {
+    $filter->setField($field);
+
     $existingFilters = $this->parameters->get(QueryParameterEnum::FILTER_BY, []);
-    $existingFilters[] = new QueryFilter(
-      $field,
-      $value,
-      $type,
-      $condition
-    );
+    $existingFilters[] = $filter;
     $this->parameters->set(QueryParameterEnum::FILTER_BY, $existingFilters);
     return $this;
   }
 
   /**
-   * Append an OR filtering condition (`filter_by`) to broaden matching documents.
-   *
-   * @param string                      $field The document field name to filter on.
-   * @param string|int|float|bool|array $value The value(s) to match against.
-   * @param QueryFilterTypeEnum         $type  The comparison operator/matching strategy.
-   * @return self
-   */
-  public function orFilterBy(
-    string $field,
-    string|int|float|bool|array $value,
-    QueryFilterTypeEnum $type = QueryFilterTypeEnum::DEFAULT
-  ): self {
-    return $this->filterBy($field, $value, $type, QueryFilterConditionEnum::OR);
-  }
-
-  /**
    * Specify a document field or referenced collection field to return (`include_fields`).
    *
-   * Controls which fields are projected into the returned search hits to reduce payload size
-   * or resolve joined reference fields.
+   * The given field is applied to the include before it is appended. Multiple
+   * calls append entries while preserving their order.
    *
-   * @param string                        $field    The field name or reference expression to include.
-   * @param QueryIncludeStrategyEnum|null $strategy Optional inclusion strategy for nested or referenced fields.
+   * @param string       $field   The field name or reference expression to include.
+   * @param QueryInclude $include The include holding the merge strategy.
    * @return self
    */
-  public function include(
-    string $field,
-    ?QueryIncludeStrategyEnum $strategy = null
-  ): self {
+  public function include(string $field, QueryInclude $include): self
+  {
+    $include->setField($field);
+
     $existingIncludes = $this->parameters->get(QueryParameterEnum::INCLUDE_FIELDS, []);
-    $existingIncludes[] = new QueryInclude(
-      $field,
-      $strategy
-    );
+    $existingIncludes[] = $include;
     $this->parameters->set(QueryParameterEnum::INCLUDE_FIELDS, $existingIncludes);
     return $this;
   }
@@ -152,21 +114,19 @@ class Query
   /**
    * Append a sorting rule (`sort_by`) to order the search results.
    *
-   * Multiple calls define tie-breaking sort priorities in the order they are added.
+   * The given field is applied to the sort before it is appended. Multiple
+   * calls define tie-breaking sort priorities in the order they are added.
    *
-   * @param string            $field The numeric, string, or special field (e.g., `_text_match`) to sort by.
-   * @param QuerySortTypeEnum $type  The sort direction (`ASC` or `DESC`).
+   * @param string    $field The numeric, string, or special field (e.g., `_text_match`) to sort by.
+   * @param QuerySort $sort  The sort holding the direction (`ASC` or `DESC`).
    * @return self
    */
-  public function sortBy(
-    string $field,
-    QuerySortTypeEnum $type = QuerySortTypeEnum::ASC
-  ): self {
+  public function sortBy(string $field, QuerySort $sort): self
+  {
+    $sort->setField($field);
+
     $existingSorting = $this->parameters->get(QueryParameterEnum::SORT_BY, []);
-    $existingSorting[] = new QuerySort(
-      $field,
-      $type
-    );
+    $existingSorting[] = $sort;
     $this->parameters->set(QueryParameterEnum::SORT_BY, $existingSorting);
     return $this;
   }
@@ -208,20 +168,16 @@ class Query
   /**
    * Configure page-based pagination (`page` and `per_page`).
    *
-   * @param int $perPage Number of results per page (1-250).
-   * @param int $page    1-based page number to retrieve.
+   * @param QueryPaginate $paginate The pagination settings.
    * @return self
    */
-  public function paginate(int $perPage = 10, int $page = 1): self
+  public function paginate(QueryPaginate $paginate): self
   {
     # Remove limit and offset because it does not supported with pagination.
     $this->parameters->remove(QueryParameterEnum::LIMIT);
     $this->parameters->remove(QueryParameterEnum::OFFSET);
 
-    $this->parameters->set(
-      QueryParameterEnum::PAGINATE,
-      new QueryPaginate($perPage, $page)
-    );
+    $this->parameters->set(QueryParameterEnum::PAGINATE, $paginate);
     return $this;
   }
 

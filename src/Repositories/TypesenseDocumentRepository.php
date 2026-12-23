@@ -4,9 +4,12 @@
 namespace Yb\Typesense\Repositories;
 
 use JsonException;
+use Typesense\Exceptions\ObjectNotFound;
 use Yb\Typesense\Data\Query\DocumentExportParameter;
 use Yb\Typesense\Data\Query\DocumentImportParameter;
 use Yb\Typesense\Data\Query\Query;
+use Yb\Typesense\Data\Query\QueryFilter;
+use Yb\Typesense\Exceptions\Document\TypesenseDocumentNotFoundException;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
 use Yb\Typesense\Transformers\TypesenseTransformer;
 
@@ -96,19 +99,43 @@ class TypesenseDocumentRepository
   }
 
   /**
-   * Retrieve a single document by id.
+   * Find a single document by id, returning null when it does not exist.
+   *
+   * A missing collection still throws: only the document-level 404 is
+   * converted to null.
+   *
+   * @param string $collection The collection name.
+   * @param string $id The document id.
+   * @return array|null The document as returned by Typesense, or null when missing.
+   * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   */
+  public function find(string $collection, string $id): ?array
+  {
+    try {
+      return $this->collection
+        ->collection($collection)
+        ->documents[$id]
+        ->retrieve();
+    } catch (TypesenseCollectionNotFoundException $exception) {
+      throw $exception;
+    } catch (ObjectNotFound) {
+      return null;
+    }
+  }
+
+  /**
+   * Find a single document by id or throw when it does not exist.
    *
    * @param string $collection The collection name.
    * @param string $id The document id.
    * @return array The document as returned by Typesense.
    * @throws TypesenseCollectionNotFoundException If the collection does not exist.
+   * @throws TypesenseDocumentNotFoundException If the document does not exist.
    */
-  public function get(string $collection, string $id): array
+  public function findOrFail(string $collection, string $id): array
   {
-    return $this->collection
-      ->collection($collection)
-      ->documents[$id]
-      ->retrieve();
+    return $this->find($collection, $id)
+      ?? throw new TypesenseDocumentNotFoundException($collection, $id);
   }
 
   /**
@@ -119,12 +146,12 @@ class TypesenseDocumentRepository
    * Optional export parameters (e.g. `filter_by`) narrow the result.
    *
    * @param string $collection The collection name.
-   * @param ?DocumentExportParameter $parameter Optional export options.
+   * @param DocumentExportParameter|QueryFilter|array<int, QueryFilter>|null $parameter Optional export options or filter input.
    * @return array<int, array<string, mixed>> The decoded documents.
    * @throws TypesenseCollectionNotFoundException If the collection does not exist.
    * @throws JsonException If an exported line is not valid JSON.
    */
-  public function all(string $collection, ?DocumentExportParameter $parameter = null): array
+  public function all(string $collection, DocumentExportParameter|QueryFilter|array|null $parameter = null): array
   {
     $export = $this->export($collection, $parameter);
 
@@ -192,16 +219,18 @@ class TypesenseDocumentRepository
    *
    * @param string $collection The collection name.
    * @param array $document The fields to merge into the matching documents.
-   * @param string $filterBy The Typesense filter expression.
+   * @param string|QueryFilter|array<int, QueryFilter> $filterBy A raw filter expression, one filter or a list of filters.
    * @return array The update result as returned by Typesense.
    * @throws TypesenseCollectionNotFoundException If the collection does not exist.
    */
-  public function updateBy(string $collection, array $document, string $filterBy): array
+  public function updateBy(string $collection, array $document, string|QueryFilter|array $filterBy): array
   {
     return $this->collection
       ->collection($collection)
       ->documents
-      ->update($document, ['filter_by' => $filterBy]);
+      ->update($document, [
+        'filter_by' => $this->transformer()->query()->toFilterExpression($filterBy),
+      ]);
   }
 
   /**
@@ -224,16 +253,18 @@ class TypesenseDocumentRepository
    * Delete every document matching a filter.
    *
    * @param string $collection The collection name.
-   * @param string $filterBy The Typesense filter expression.
+   * @param string|QueryFilter|array<int, QueryFilter> $filterBy A raw filter expression, one filter or a list of filters.
    * @return array The deletion result as returned by Typesense.
    * @throws TypesenseCollectionNotFoundException If the collection does not exist.
    */
-  public function deleteBy(string $collection, string $filterBy): array
+  public function deleteBy(string $collection, string|QueryFilter|array $filterBy): array
   {
     return $this->collection
       ->collection($collection)
       ->documents
-      ->delete(['filter_by' => $filterBy]);
+      ->delete([
+        'filter_by' => $this->transformer()->query()->toFilterExpression($filterBy),
+      ]);
   }
 
   /**
@@ -284,17 +315,26 @@ class TypesenseDocumentRepository
   /**
    * Export documents of a collection as JSONL.
    *
+   * Filter objects are compiled into a `filter_by` expression before the
+   * export request; a DocumentExportParameter is passed through as-is.
+   *
    * @param string $collection The collection name.
-   * @param ?DocumentExportParameter $parameter Optional export options.
+   * @param DocumentExportParameter|QueryFilter|array<int, QueryFilter>|null $parameter Optional export options or filter input.
    * @return string The documents in JSONL format.
    * @throws TypesenseCollectionNotFoundException If the collection does not exist.
    */
-  public function export(string $collection, ?DocumentExportParameter $parameter = null): string
+  public function export(string $collection, DocumentExportParameter|QueryFilter|array|null $parameter = null): string
   {
+    $params = match (true) {
+      $parameter instanceof DocumentExportParameter => $parameter->toArray(),
+      $parameter === null => [],
+      default => ['filter_by' => $this->transformer()->query()->toFilterExpression($parameter)],
+    };
+
     return $this->collection
       ->collection($collection)
       ->documents
-      ->export($parameter?->toArray() ?? []);
+      ->export($params);
   }
 
 }

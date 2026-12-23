@@ -64,16 +64,21 @@ An example config lives in [`config/typesense.example.php`](config/typesense.exa
 
 ```php
 use Yb\Typesense\Data\Query\Query;
+use Yb\Typesense\Data\Query\QueryFilter;
+use Yb\Typesense\Data\Query\QueryInclude;
+use Yb\Typesense\Data\Query\QueryPaginate;
+use Yb\Typesense\Data\Query\QuerySearch;
+use Yb\Typesense\Data\Query\QuerySort;
 use Yb\Typesense\Enums\Query\QueryFilterTypeEnum;
 use Yb\Typesense\Enums\Query\QuerySortTypeEnum;
 use Yb\Typesense\Transformers\TypesenseQueryTransformer;
 
 $query = (new Query('users'))
-    ->search('john')
+    ->search(new QuerySearch('john'))
     ->queryBy(['username', 'email'])
-    ->filterBy('status', 'active', QueryFilterTypeEnum::EXACT)
-    ->sortBy('created_at', QuerySortTypeEnum::DESC)
-    ->paginate(15);
+    ->filterBy('status', new QueryFilter('status', 'active', QueryFilterTypeEnum::EXACT))
+    ->sortBy('created_at', new QuerySort('created_at', QuerySortTypeEnum::DESC))
+    ->paginate(new QueryPaginate(15));
 
 $params = (new TypesenseQueryTransformer())->toSearchParams($query);
 ```
@@ -83,6 +88,45 @@ The document repository runs it for you, and keeps a raw escape hatch:
 ```php
 $results = $typesense->repository()->document()->search($query);
 $raw = $typesense->repository()->document()->searchRaw('users', ['q' => 'john', 'query_by' => 'username']);
+```
+
+### Filtering documents with `QueryFilter`
+
+`QueryFilter` describes one `filter_by` fragment (field, value, type and logical condition), and `TypesenseQueryTransformer::toFilterExpression()` renders one filter or a list of them into a Typesense expression:
+
+```php
+use Yb\Typesense\Data\Query\QueryFilter;
+use Yb\Typesense\Enums\Query\QueryFilterConditionEnum;
+use Yb\Typesense\Enums\Query\QueryFilterTypeEnum;
+
+$expression = (new TypesenseQueryTransformer())->toFilterExpression([
+    new QueryFilter('status', 'active', QueryFilterTypeEnum::EXACT),
+    new QueryFilter('age', [18, 30], QueryFilterTypeEnum::RANGE, QueryFilterConditionEnum::AND),
+    new QueryFilter('role', ['admin', 'editor'], QueryFilterTypeEnum::IN, QueryFilterConditionEnum::OR),
+]);
+// status:=active && age:[18..30] || role:[admin,editor]
+```
+
+`deleteBy()`, `updateBy()`, `all()` and `export()` accept a raw string, a single `QueryFilter` or a list of filters. `DocumentExportParameter` itself only carries the compiled expression string:
+
+```php
+$repository = $typesense->repository()->document();
+
+// Delete by a raw expression (unchanged).
+$repository->deleteBy('users', 'id:=2');
+
+// Delete with a filter object.
+$repository->deleteBy('users', new QueryFilter('id', '2', QueryFilterTypeEnum::EXACT));
+
+// Update every document matching a filter list.
+$repository->updateBy('users', ['status' => 'archived'], [
+    new QueryFilter('status', 'inactive', QueryFilterTypeEnum::EXACT),
+    new QueryFilter('created_at', [0, time()], QueryFilterTypeEnum::RANGE),
+]);
+
+// Export with filter objects, or hand the export a compiled parameter.
+$repository->export('users', new QueryFilter('id', '1', QueryFilterTypeEnum::EXACT));
+$parameter = new DocumentExportParameter(filterBy: 'id:=1');
 ```
 
 ## Testing
