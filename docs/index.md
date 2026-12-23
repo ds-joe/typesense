@@ -1,0 +1,45 @@
+# yb/typesense documentation
+
+`yb/typesense` is a PHP client for [Typesense](https://typesense.org), a typo-tolerant search engine. It wraps the official `typesense/typesense-php` client with a validated connection layer, typed schema and query value objects, repositories for collections and documents, and transformers that compile the fluent `Query` builder into Typesense search parameters.
+
+## Reading order
+
+1. [Getting started](getting-started.md) — requirements, installation, configuration, bootstrapping, the `Typesense` facade, `ConnectionConfig`, `Connection` and the master `TypesenseRepository`.
+2. [Collections](collections.md) — create, inspect, alter, clone, list and delete collections; the `Collection`, `Field` and `CollectionAlteration` schema models.
+3. [Documents](documents.md) — index, fetch, update, delete, import, export, search and multi-search documents; import/export parameter objects.
+4. [Queries](queries.md) — the `Query` builder and every parameter object (`QueryFilter`, `QuerySort`, `QueryInclude`, `QuerySearch`, `QueryPaginate`, `QueryParameter`).
+5. [Validation and transformation](validation-and-transformation.md) — the master validator, the query and schema validators, the query transformer and the exception hierarchy.
+6. [Enums and reference](enums-and-reference.md) — every enum case and a complete class index.
+
+## Quick example
+
+```php
+use Yb\Typesense\Data\Connection\Connection;
+use Yb\Typesense\Data\Connection\ConnectionConfig;
+use Yb\Typesense\Typesense;
+
+$config = require __DIR__ . '/config/typesense.php';
+
+$typesense = new Typesense(
+  new Connection(ConnectionConfig::fromArray($config))
+);
+
+$collections = $typesense->repository()->collection()->list();
+```
+
+## Documentation files
+
+| File | Contents |
+|---|---|
+| [getting-started.md](getting-started.md) | Requirements, installation, configuration, bootstrapping, facade and connection classes |
+| [collections.md](collections.md) | Collection repository and schema models |
+| [documents.md](documents.md) | Document repository and document parameter objects |
+| [queries.md](queries.md) | `Query` builder and query value objects |
+| [validation-and-transformation.md](validation-and-transformation.md) | Validators, transformers and exceptions |
+| [enums-and-reference.md](enums-and-reference.md) | All enums and the class index |
+
+## Notes
+
+- The library targets PHP 8.4+ and Typesense 30.x API semantics.
+- `config/` is local-only and excluded from Git; only the example structure is documented here with placeholder values.
+- Every operation reaches Typesense through a lazily created `Typesense\Client` held by `Yb\Typesense\Data\Connection\Connection`.

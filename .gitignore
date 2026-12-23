@@ -29,12 +29,10 @@ phpunit.xml
 phpstan.neon
 psalm.xml
 testbench.yaml
-/docs
 /coverage
 
-# Local credentials; only the example config is tracked
-/config/*
-!/config/typesense.example.php
+# Local credentials
+/config/
 
 # Testing file
 _test.php
