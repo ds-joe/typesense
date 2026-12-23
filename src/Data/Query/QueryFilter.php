@@ -69,6 +69,10 @@ class QueryFilter
   /**
    * Set the field name.
    *
+   * The name is trimmed before it is stored; it is validated by
+   * {@see \Yb\Typesense\Validators\TypesenseQueryValidator} when the filter is
+   * added to a query.
+   *
    * @param string $field
    * @return self
    */

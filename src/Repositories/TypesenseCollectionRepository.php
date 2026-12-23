@@ -9,6 +9,7 @@ use Yb\Typesense\Data\Schema\Collection;
 use Yb\Typesense\Data\Schema\CollectionAlteration;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionAlreadyExistsException;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
+use Yb\Typesense\Validators\TypesenseSchemaValidator;
 
 class TypesenseCollectionRepository
 {
@@ -36,6 +37,16 @@ class TypesenseCollectionRepository
     Connection $connection
   ) {
     $this->connection = $connection;
+  }
+
+  /**
+   * Get the connection instance.
+   *
+   * @return Connection
+   */
+  public function connection(): Connection
+  {
+    return $this->connection;
   }
 
   /**
@@ -143,6 +154,78 @@ class TypesenseCollectionRepository
     unset($this->existence[$name]);
 
     return $deleted;
+  }
+
+  /**
+   * Clone a collection's schema, synonyms/curations and optionally its documents.
+   *
+   * Uses Typesense's `src_name` clone option: the schema, overrides and
+   * synonyms are copied; documents are only copied with `copy_documents`.
+   *
+   * @param string $source The collection to clone.
+   * @param string $target The new collection name.
+   * @param bool $copyDocuments Whether to copy the documents as well.
+   * @return array<string, mixed> The created collection as returned by Typesense.
+   * @throws TypesenseCollectionNotFoundException If the source collection does not exist.
+   * @throws TypesenseCollectionAlreadyExistsException If the target collection already exists.
+   */
+  public function clone(string $source, string $target, bool $copyDocuments = false): array
+  {
+    $this->get($source);
+
+    if ($this->exists($target)) {
+      throw new TypesenseCollectionAlreadyExistsException($target);
+    }
+
+    $created = $this->connection
+      ->connect()
+      ->collections
+      ->create(
+        ['name' => $target],
+        [
+          'src_name' => $source,
+          'copy_documents' => $copyDocuments ? 'true' : 'false',
+        ]
+      );
+
+    # The collection now exists; keep the cache truthful.
+    $this->existence[$target] = true;
+
+    return $created;
+  }
+
+  /**
+   * List collection summaries with optional pagination and field exclusion.
+   *
+   * typesense-php 6.1 does not forward query parameters on the list endpoint,
+   * so pagination and exclusion are applied client-side after one request.
+   *
+   * @param int $offset Number of collections to skip.
+   * @param int|null $limit Maximum number of collections to return; null returns all.
+   * @param array<int, string> $excludeFields Top-level keys to strip (e.g. `fields`).
+   * @return array<int, array<string, mixed>> The collection summaries.
+   * @throws \InvalidArgumentException If the offset or limit is negative.
+   */
+  public function list(int $offset = 0, ?int $limit = null, array $excludeFields = []): array
+  {
+    TypesenseSchemaValidator::validateListPagination($offset, $limit);
+
+    $collections = $this->connection->connect()->collections->retrieve();
+
+    if ($excludeFields !== []) {
+      $collections = array_map(
+        static function (array $collection) use ($excludeFields): array {
+          foreach ($excludeFields as $field) {
+            unset($collection[$field]);
+          }
+
+          return $collection;
+        },
+        $collections
+      );
+    }
+
+    return array_slice($collections, $offset, $limit);
   }
 
   /**

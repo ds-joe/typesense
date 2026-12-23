@@ -1,7 +1,5 @@
 <?php
 
-declare(strict_types=1);
-
 namespace Yb\Typesense\Validators;
 
 class TypesenseValidator
@@ -15,15 +13,25 @@ class TypesenseValidator
   private ?TypesenseQueryValidator $query = null;
 
   /**
+   * Schema validator instance
+   *
+   * @var ?TypesenseSchemaValidator
+   */
+  private ?TypesenseSchemaValidator $schema = null;
+
+  /**
    * Constructor
    *
    * @param ?TypesenseQueryValidator $query Optional query validator instance
+   * @param ?TypesenseSchemaValidator $schema Optional schema validator instance
    * @return void
    */
   public function __construct(
-    ?TypesenseQueryValidator $query = null
+    ?TypesenseQueryValidator $query = null,
+    ?TypesenseSchemaValidator $schema = null
   ) {
     $this->query = $query;
+    $this->schema = $schema;
   }
 
   /**
@@ -46,6 +54,28 @@ class TypesenseValidator
   public function query(): TypesenseQueryValidator
   {
     return $this->query ??= new TypesenseQueryValidator();
+  }
+
+  /**
+   * Set schema validator instance
+   *
+   * @param TypesenseSchemaValidator $schema
+   * @return self
+   */
+  public function setSchema(TypesenseSchemaValidator $schema): self
+  {
+    $this->schema = $schema;
+    return $this;
+  }
+
+  /**
+   * Get schema validator instance, creating it on first access
+   *
+   * @return TypesenseSchemaValidator
+   */
+  public function schema(): TypesenseSchemaValidator
+  {
+    return $this->schema ??= new TypesenseSchemaValidator();
   }
 
 }

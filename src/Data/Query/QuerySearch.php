@@ -5,10 +5,11 @@ namespace Yb\Typesense\Data\Query;
 use Yb\Typesense\Enums\Query\QuerySearchTypeEnum;
 
 /**
- * Value object representing the main search term (`q`) and token matching mode
- * (`prefix`) for a Typesense search query.
+ * Value object representing the main search term (`q`) and token matching
+ * mode for a Typesense search query.
  *
- * Maps `QuerySearchTypeEnum` modes to Typesense prefix behavior:
+ * {@see \Yb\Typesense\Transformers\TypesenseQueryTransformer} maps the stored
+ * `QuerySearchTypeEnum` mode(s) to Typesense's `prefix` parameter:
  * - `QuerySearchTypeEnum::DEFAULT`: Typeahead matching (`prefix => true`), treating the last token as a prefix.
  * - `QuerySearchTypeEnum::EXACT`: Whole-token matching (`prefix => false`), requiring complete word matches.
  */
@@ -22,23 +23,26 @@ class QuerySearch
   private string $term;
 
   /**
-   * Token matching mode controlling whether the last token is evaluated as a prefix (`DEFAULT`)
-   * or matched strictly as a whole word (`EXACT`).
+   * Matching mode controlling whether the last token is evaluated as a prefix.
    *
-   * @var QuerySearchTypeEnum
+   * A single case applies to every queried field; a list applies one case per
+   * field, in `query_by` order.
+   *
+   * @var QuerySearchTypeEnum|array<int, QuerySearchTypeEnum>
    */
-  private QuerySearchTypeEnum $type;
+  private QuerySearchTypeEnum|array $type;
 
   /**
    * Initialize a new search query value object.
    *
-   * @param string              $term The search text to query (defaults to `*` for match-all browse queries).
-   * @param QuerySearchTypeEnum $type Token matching mode: `DEFAULT` for typeahead prefix matching,
-   *                                  or `EXACT` for whole-token matching.
+   * @param string $term The search text to query (defaults to `*` for match-all browse queries).
+   * @param QuerySearchTypeEnum|array<int, QuerySearchTypeEnum> $type Token matching mode:
+   *        `DEFAULT` for typeahead prefix matching, `EXACT` for whole-token matching,
+   *        or a list of cases for per-field control.
    */
   public function __construct(
     string $term = '*',
-    QuerySearchTypeEnum $type = QuerySearchTypeEnum::DEFAULT
+    QuerySearchTypeEnum|array $type = QuerySearchTypeEnum::DEFAULT
   ) {
     $this->setTerm($term);
     $this->setType($type);
@@ -67,23 +71,24 @@ class QuerySearch
   }
 
   /**
-   * Set the token matching mode (`DEFAULT` for prefix/typeahead, `EXACT` for whole-word matching).
+   * Set the matching mode.
    *
-   * @param QuerySearchTypeEnum $type The token matching mode.
+   * @param QuerySearchTypeEnum|array<int, QuerySearchTypeEnum> $type The token matching mode.
    * @return self
    */
-  public function setType(QuerySearchTypeEnum $type): self
+  public function setType(QuerySearchTypeEnum|array $type): self
   {
-    $this->type = $type;
+    $this->type = is_array($type) ? array_values($type) : $type;
+
     return $this;
   }
 
   /**
-   * Retrieve the configured token matching mode (`DEFAULT` or `EXACT`).
+   * Retrieve the configured matching mode.
    *
-   * @return QuerySearchTypeEnum
+   * @return QuerySearchTypeEnum|array<int, QuerySearchTypeEnum>
    */
-  public function getType(): QuerySearchTypeEnum
+  public function getType(): QuerySearchTypeEnum|array
   {
     return $this->type;
   }

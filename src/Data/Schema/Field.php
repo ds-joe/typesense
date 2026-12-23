@@ -1,9 +1,8 @@
 <?php
 
-declare(strict_types=1);
-
 namespace Yb\Typesense\Data\Schema;
 
+use InvalidArgumentException;
 use Yb\Typesense\Enums\Schema\FieldTypeEnum;
 
 /**
@@ -157,6 +156,73 @@ class Field
   private bool $infix;
 
   /**
+   * Whether the field value is kept on disk (`store`). When false, Typesense
+   * drops the value before saving; useful for large inputs sent only for
+   * embedding generation.
+   *
+   * @var bool
+   */
+  private bool $store;
+
+  /**
+   * Language locale used for tokenization (`locale`), e.g. `ja` or `zh`.
+   * `null` omits the option and leaves Typesense's default (`en`).
+   *
+   * @var ?string
+   */
+  private ?string $locale;
+
+  /**
+   * Whether an index optimized for numeric range filtering is built (`range_index`).
+   *
+   * @var bool
+   */
+  private bool $rangeIndex;
+
+  /**
+   * Whether values are stemmed before in-memory indexing (`stem`).
+   *
+   * @var bool
+   */
+  private bool $stem;
+
+  /**
+   * Maximum number of characters indexed per token (`truncate_len`). Defaults to 100.
+   *
+   * @var int
+   */
+  private int $truncateLen;
+
+  /**
+   * Vector dimensions for a `float[]` field (`num_dim`). Zero means the field is
+   * a plain float array rather than a vector.
+   *
+   * @var int
+   */
+  private int $numDim;
+
+  /**
+   * Vector distance metric (`vec_dist`): `cosine` (default) or `ip`.
+   *
+   * @var string
+   */
+  private string $vecDist;
+
+  /**
+   * Additional token separators for this field (`token_separators`).
+   *
+   * @var list<string>
+   */
+  private array $tokenSeparators;
+
+  /**
+   * Symbols indexed verbatim for this field (`symbols_to_index`).
+   *
+   * @var list<string>
+   */
+  private array $symbolsToIndex;
+
+  /**
    * Constructor.
    *
    * @param string        $name       Database column name this field mirrors.
@@ -168,7 +234,17 @@ class Field
    * @param bool          $index      Whether the field is indexed at all.
    * @param bool          $sortable   Whether the field can be sorted on, including through a join.
    * @param bool          $infix      Whether substring matching is enabled for the field.
+   * @param bool          $store      Whether the value is kept on disk.
+   * @param ?string       $locale     Language locale for tokenization; null uses Typesense's default.
+   * @param bool          $rangeIndex Whether a range-optimized numeric index is built.
+   * @param bool          $stem       Whether values are stemmed before indexing.
+   * @param int           $truncateLen Maximum characters indexed per token.
+   * @param int           $numDim     Vector dimensions for a float[] field; 0 disables vectors.
+   * @param string        $vecDist    Vector distance metric (`cosine` or `ip`).
+   * @param array<int, string> $tokenSeparators Extra token separators for the field.
+   * @param array<int, string> $symbolsToIndex Symbols indexed verbatim for the field.
    * @return void
+   * @throws InvalidArgumentException If a locale, length, vector or list option is invalid.
    */
   public function __construct(
     string $name,
@@ -177,9 +253,18 @@ class Field
     bool $facet = false,
     bool $searchable = false,
     bool $optional = false,
-    bool $index = false,
+    bool $index = true,
     bool $sortable = false,
     bool $infix = false,
+    bool $store = true,
+    ?string $locale = null,
+    bool $rangeIndex = false,
+    bool $stem = false,
+    int $truncateLen = 100,
+    int $numDim = 0,
+    string $vecDist = 'cosine',
+    array $tokenSeparators = [],
+    array $symbolsToIndex = [],
   ) {
     $this->setName($name);
     $this->setReference($reference);
@@ -190,6 +275,15 @@ class Field
     $this->index = $index;
     $this->sort = $sortable;
     $this->infix = $infix;
+    $this->store = $store;
+    $this->setLocale($locale);
+    $this->rangeIndex = $rangeIndex;
+    $this->stem = $stem;
+    $this->setTruncateLen($truncateLen);
+    $this->setNumDim($numDim);
+    $this->setVecDist($vecDist);
+    $this->setTokenSeparators($tokenSeparators);
+    $this->setSymbolsToIndex($symbolsToIndex);
   }
 
   /**
@@ -401,6 +495,256 @@ class Field
   }
 
   /**
+   * Get the store flag.
+   *
+   * @return bool
+   */
+  public function getStore(): bool
+  {
+    return $this->store;
+  }
+
+  /**
+   * Set the store flag.
+   *
+   * @param bool $store
+   * @return self
+   */
+  public function setStore(bool $store): self
+  {
+    $this->store = $store;
+
+    return $this;
+  }
+
+  /**
+   * Get the locale.
+   *
+   * @return ?string
+   */
+  public function getLocale(): ?string
+  {
+    return $this->locale;
+  }
+
+  /**
+   * Set the locale; null or an empty string clears it.
+   *
+   * @param ?string $locale
+   * @return self
+   */
+  public function setLocale(?string $locale): self
+  {
+    $trimmed = $locale !== null ? trim($locale) : null;
+    $this->locale = $trimmed !== '' ? $trimmed : null;
+
+    return $this;
+  }
+
+  /**
+   * Get the range index flag.
+   *
+   * @return bool
+   */
+  public function getRangeIndex(): bool
+  {
+    return $this->rangeIndex;
+  }
+
+  /**
+   * Set the range index flag.
+   *
+   * @param bool $rangeIndex
+   * @return self
+   */
+  public function setRangeIndex(bool $rangeIndex): self
+  {
+    $this->rangeIndex = $rangeIndex;
+
+    return $this;
+  }
+
+  /**
+   * Get the stem flag.
+   *
+   * @return bool
+   */
+  public function getStem(): bool
+  {
+    return $this->stem;
+  }
+
+  /**
+   * Set the stem flag.
+   *
+   * @param bool $stem
+   * @return self
+   */
+  public function setStem(bool $stem): self
+  {
+    $this->stem = $stem;
+
+    return $this;
+  }
+
+  /**
+   * Get the truncate length.
+   *
+   * @return int
+   */
+  public function getTruncateLen(): int
+  {
+    return $this->truncateLen;
+  }
+
+  /**
+   * Set the truncate length.
+   *
+   * @param int $truncateLen Maximum indexed characters per token.
+   * @return self
+   * @throws InvalidArgumentException If the length is less than 1.
+   */
+  public function setTruncateLen(int $truncateLen): self
+  {
+    if ($truncateLen < 1) {
+      throw new InvalidArgumentException('`truncate_len` must be an integer >= 1.');
+    }
+
+    $this->truncateLen = $truncateLen;
+
+    return $this;
+  }
+
+  /**
+   * Get the vector dimensions.
+   *
+   * @return int
+   */
+  public function getNumDim(): int
+  {
+    return $this->numDim;
+  }
+
+  /**
+   * Set the vector dimensions.
+   *
+   * @param int $numDim Vector dimensions; 0 disables vector handling.
+   * @return self
+   * @throws InvalidArgumentException If the value is negative.
+   */
+  public function setNumDim(int $numDim): self
+  {
+    if ($numDim < 0) {
+      throw new InvalidArgumentException('`num_dim` must be an integer >= 0.');
+    }
+
+    $this->numDim = $numDim;
+
+    return $this;
+  }
+
+  /**
+   * Get the vector distance metric.
+   *
+   * @return string
+   */
+  public function getVecDist(): string
+  {
+    return $this->vecDist;
+  }
+
+  /**
+   * Set the vector distance metric.
+   *
+   * @param string $vecDist `cosine` or `ip`.
+   * @return self
+   * @throws InvalidArgumentException If the metric is not supported.
+   */
+  public function setVecDist(string $vecDist): self
+  {
+    $normalized = strtolower(trim($vecDist));
+
+    if (! in_array($normalized, ['cosine', 'ip'], true)) {
+      throw new InvalidArgumentException('`vec_dist` must be either `cosine` or `ip`.');
+    }
+
+    $this->vecDist = $normalized;
+
+    return $this;
+  }
+
+  /**
+   * Get the field-level token separators.
+   *
+   * @return list<string>
+   */
+  public function getTokenSeparators(): array
+  {
+    return $this->tokenSeparators;
+  }
+
+  /**
+   * Set the field-level token separators.
+   *
+   * @param array<int, string> $tokenSeparators
+   * @return self
+   * @throws InvalidArgumentException If an entry is not a non-empty string.
+   */
+  public function setTokenSeparators(array $tokenSeparators): self
+  {
+    $this->tokenSeparators = $this->normalizeSymbolList($tokenSeparators, 'token_separators');
+
+    return $this;
+  }
+
+  /**
+   * Get the symbols indexed verbatim.
+   *
+   * @return list<string>
+   */
+  public function getSymbolsToIndex(): array
+  {
+    return $this->symbolsToIndex;
+  }
+
+  /**
+   * Set the symbols indexed verbatim.
+   *
+   * @param array<int, string> $symbolsToIndex
+   * @return self
+   * @throws InvalidArgumentException If an entry is not a non-empty string.
+   */
+  public function setSymbolsToIndex(array $symbolsToIndex): self
+  {
+    $this->symbolsToIndex = $this->normalizeSymbolList($symbolsToIndex, 'symbols_to_index');
+
+    return $this;
+  }
+
+  /**
+   * Validate and re-index a list of symbols.
+   *
+   * @param array<int, mixed> $symbols
+   * @param string $label Parameter name used in error messages.
+   * @return list<string>
+   * @throws InvalidArgumentException If an entry is not a non-empty string.
+   */
+  private function normalizeSymbolList(array $symbols, string $label): array
+  {
+    $normalized = [];
+
+    foreach ($symbols as $symbol) {
+      if (! is_string($symbol) || $symbol === '') {
+        throw new InvalidArgumentException(sprintf('`%s` entries must be non-empty strings.', $label));
+      }
+
+      $normalized[] = $symbol;
+    }
+
+    return $normalized;
+  }
+
+  /**
    * Whether this field belongs in the collection's `query_by` list.
    *
    * @return bool
@@ -429,24 +773,70 @@ class Field
   /**
    * Render the field as a Typesense collection schema field.
    *
-   * Flags are only emitted when they carry meaning, so the payload stays
-   * close to the schemas written by hand elsewhere in the project.
+   * Only non-default options are emitted, so the payload stays close to the
+   * schemas written by hand elsewhere in the project. `optional` and `index`
+   * are always emitted because they are explicit schema decisions.
    *
    * @return array<string, mixed>
    */
   public function toArray(): array
   {
-    return [
+    $payload = [
       'name' => $this->name,
       'type' => $this->type->value,
       'optional' => $this->optional,
       'index' => $this->index,
-      ...array_filter([
-        'reference' => $this->reference,
-        'facet' => $this->facet,
-        'sort' => $this->sort,
-        'infix' => $this->infix,
-      ]),
     ];
+
+    if ($this->reference !== null) {
+      $payload['reference'] = $this->reference;
+    }
+
+    if ($this->facet) {
+      $payload['facet'] = true;
+    }
+
+    if ($this->sort) {
+      $payload['sort'] = true;
+    }
+
+    if ($this->infix) {
+      $payload['infix'] = true;
+    }
+
+    if ($this->rangeIndex) {
+      $payload['range_index'] = true;
+    }
+
+    if ($this->stem) {
+      $payload['stem'] = true;
+    }
+
+    if ($this->locale !== null) {
+      $payload['locale'] = $this->locale;
+    }
+
+    if ($this->numDim > 0) {
+      $payload['num_dim'] = $this->numDim;
+      $payload['vec_dist'] = $this->vecDist;
+    }
+
+    if ($this->truncateLen !== 100) {
+      $payload['truncate_len'] = $this->truncateLen;
+    }
+
+    if ($this->tokenSeparators !== []) {
+      $payload['token_separators'] = $this->tokenSeparators;
+    }
+
+    if ($this->symbolsToIndex !== []) {
+      $payload['symbols_to_index'] = $this->symbolsToIndex;
+    }
+
+    if (! $this->store) {
+      $payload['store'] = false;
+    }
+
+    return $payload;
   }
 }

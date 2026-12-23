@@ -127,4 +127,94 @@ enum QueryParameterEnum: string
    * Used as an alternative to `per_page`, in combination with `offset`.
    */
   case LIMIT = 'limit';
+
+  /**
+   * Ranking weights parameter ('query_by_weights').
+   *
+   * Comma-separated relative weights (0-127) for each field in `query_by`, in the
+   * same order. A later field with a higher weight outranks an earlier one.
+   */
+  case QUERY_BY_WEIGHTS = 'query_by_weights';
+
+  /**
+   * Excluded fields parameter ('exclude_fields').
+   *
+   * Comma-separated list of fields to omit from each hit. Useful for hiding
+   * sensitive or large fields (such as vectors) from the response.
+   */
+  case EXCLUDE_FIELDS = 'exclude_fields';
+
+  /**
+   * Highlighted fields parameter ('highlight_fields').
+   *
+   * Comma-separated list of fields to highlight with snippets. Defaults to the
+   * queried fields; `none` disables snippetting.
+   */
+  case HIGHLIGHT_FIELDS = 'highlight_fields';
+
+  /**
+   * Fully highlighted fields parameter ('highlight_full_fields').
+   *
+   * Comma-separated list of fields to highlight without snippetting.
+   */
+  case HIGHLIGHT_FULL_FIELDS = 'highlight_full_fields';
+
+  /**
+   * Snippet length parameter ('highlight_affix_num_tokens').
+   *
+   * Number of tokens surrounding the highlighted text on each side. Default: 4.
+   */
+  case HIGHLIGHT_AFFIX_NUM_TOKENS = 'highlight_affix_num_tokens';
+
+  /**
+   * Highlight start tag parameter ('highlight_start_tag'). Default: `<mark>`.
+   */
+  case HIGHLIGHT_START_TAG = 'highlight_start_tag';
+
+  /**
+   * Highlight end tag parameter ('highlight_end_tag'). Default: `</mark>`.
+   */
+  case HIGHLIGHT_END_TAG = 'highlight_end_tag';
+
+  /**
+   * Snippet threshold parameter ('snippet_threshold').
+   *
+   * Field values shorter than this are highlighted fully instead of snippetted.
+   * Default: 30.
+   */
+  case SNIPPET_THRESHOLD = 'snippet_threshold';
+
+  /**
+   * Legacy highlight toggle ('enable_highlight_v1'). Default: true.
+   */
+  case ENABLE_HIGHLIGHT_V1 = 'enable_highlight_v1';
+
+  /**
+   * Grouping fields parameter ('group_by').
+   *
+   * Comma-separated list of faceted fields to group hits by.
+   */
+  case GROUP_BY = 'group_by';
+
+  /**
+   * Group size parameter ('group_limit').
+   *
+   * Maximum number of hits returned per group. Default: 3.
+   */
+  case GROUP_LIMIT = 'group_limit';
+
+  /**
+   * Group missing values parameter ('group_missing_values').
+   *
+   * When true (default), documents with a null group field share one group.
+   */
+  case GROUP_MISSING_VALUES = 'group_missing_values';
+
+  /**
+   * Group candidate parameter ('group_max_candidates').
+   *
+   * Makes the approximate `found` count of grouped searches accurate up to
+   * this many candidates.
+   */
+  case GROUP_MAX_CANDIDATES = 'group_max_candidates';
 }

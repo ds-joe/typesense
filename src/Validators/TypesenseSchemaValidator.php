@@ -1,7 +1,5 @@
 <?php
 
-declare(strict_types=1);
-
 namespace Yb\Typesense\Validators;
 
 use InvalidArgumentException;
@@ -35,6 +33,25 @@ class TypesenseSchemaValidator
           get_debug_type($field),
         ));
       }
+    }
+  }
+
+  /**
+   * Validate client-side list pagination.
+   *
+   * @param int $offset Number of collections to skip.
+   * @param int|null $limit Maximum number of collections to return.
+   * @return void
+   * @throws InvalidArgumentException If the offset or limit is negative.
+   */
+  public static function validateListPagination(int $offset, ?int $limit): void
+  {
+    if ($offset < 0) {
+      throw new InvalidArgumentException('`offset` must be an integer >= 0.');
+    }
+
+    if ($limit !== null && $limit < 0) {
+      throw new InvalidArgumentException('`limit` must be null or an integer >= 0.');
     }
   }
 

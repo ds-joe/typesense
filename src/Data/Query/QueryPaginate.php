@@ -2,11 +2,12 @@
 
 namespace Yb\Typesense\Data\Query;
 
-use InvalidArgumentException;
-
 /**
  * Value object representing page-based pagination parameters (`page` and `per_page`)
  * for a Typesense search query.
+ *
+ * Values are validated by {@see \Yb\Typesense\Validators\TypesenseQueryValidator}
+ * when the pagination is added to a query.
  */
 class QueryPaginate
 {
@@ -29,7 +30,6 @@ class QueryPaginate
    *
    * @param int $perPage Number of results per page (1-250).
    * @param int $page    1-based target page number.
-   * @throws InvalidArgumentException If page or perPage is less than 1, or perPage exceeds 250.
    */
   public function __construct(
     int $perPage = 10,
@@ -44,14 +44,9 @@ class QueryPaginate
    *
    * @param int $perPage Number of results per page (1-250).
    * @return self
-   * @throws InvalidArgumentException If perPage is outside Typesense's allowed range (1-250).
    */
   public function setPerPage(int $perPage): self
   {
-    if ($perPage < 1 || $perPage > 250) {
-      throw new InvalidArgumentException('Typesense per_page must be between 1 and 250.');
-    }
-
     $this->perPage = $perPage;
     return $this;
   }
@@ -71,14 +66,9 @@ class QueryPaginate
    *
    * @param int $page 1-based page number.
    * @return self
-   * @throws InvalidArgumentException If page is less than 1.
    */
   public function setPage(int $page): self
   {
-    if ($page < 1) {
-      throw new InvalidArgumentException('Typesense page must be greater than or equal to 1.');
-    }
-
     $this->page = $page;
     return $this;
   }

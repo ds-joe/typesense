@@ -102,14 +102,20 @@ class QueryParameter
   }
 
   /**
-   * Render the configured parameters as a Typesense search payload.
+   * Render the configured parameters as a raw Typesense search payload.
+   *
+   * This is an internal escape hatch: values are stored as objects
+   * ({@see QuerySearch}, {@see QueryFilter}, {@see QuerySort}, {@see QueryInclude},
+   * {@see QueryPaginate}) and are only rendered into their Typesense string
+   * forms by {@see \Yb\Typesense\Transformers\TypesenseQueryTransformer::toSearchParams()}.
+   * Do not send this array to Typesense directly.
    *
    * Defaults `q` to `*` when omitted so filter-only or sort-only queries
    * remain valid against the Typesense search endpoint.
    *
    * @return array<string, mixed>
    */
-  public function toArray(): array
+  public function toRawArray(): array
   {
     return [
       QueryParameterEnum::QUERY->value => '*',

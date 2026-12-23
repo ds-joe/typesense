@@ -1,7 +1,5 @@
 <?php
 
-declare(strict_types=1);
-
 namespace Yb\Typesense\Data\Connection;
 
 use Typesense\Client as TypesenseClient;

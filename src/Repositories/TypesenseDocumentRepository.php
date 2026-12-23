@@ -10,6 +10,7 @@ use Yb\Typesense\Data\Query\DocumentImportParameter;
 use Yb\Typesense\Data\Query\Query;
 use Yb\Typesense\Data\Query\QueryFilter;
 use Yb\Typesense\Exceptions\Document\TypesenseDocumentNotFoundException;
+use Yb\Typesense\Exceptions\Query\QueryProcessingException;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
 use Yb\Typesense\Transformers\TypesenseTransformer;
 
@@ -96,6 +97,34 @@ class TypesenseDocumentRepository
       ->collection($collection)
       ->documents
       ->search($params);
+  }
+
+  /**
+   * Run multiple search requests in a single call (`POST /multi_search`).
+   *
+   * Each Query is rendered into its own search payload and keeps its own
+   * collection. Common parameters are sent as URL query parameters, and
+   * `union: true` merges every result set into one ranked hit list.
+   *
+   * @param array<int, Query> $queries One query per search request.
+   * @param array<string, mixed> $common Parameters applied to every search.
+   * @param bool $union Whether to merge all hits into a single ranked result set.
+   * @return array<string, mixed> The Typesense response.
+   * @throws QueryProcessingException If the query list or a query parameter is invalid.
+   */
+  public function multiSearch(array $queries, array $common = [], bool $union = false): array
+  {
+    $payload = ['searches' => $this->transformer()->query()->toMultiSearchParams($queries)];
+
+    if ($union) {
+      $payload['union'] = true;
+    }
+
+    return $this->collection
+      ->connection()
+      ->connect()
+      ->multiSearch
+      ->perform($payload, $common);
   }
 
   /**

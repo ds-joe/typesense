@@ -76,8 +76,8 @@ use Yb\Typesense\Transformers\TypesenseQueryTransformer;
 $query = (new Query('users'))
     ->search(new QuerySearch('john'))
     ->queryBy(['username', 'email'])
-    ->filterBy('status', new QueryFilter('status', 'active', QueryFilterTypeEnum::EXACT))
-    ->sortBy('created_at', new QuerySort('created_at', QuerySortTypeEnum::DESC))
+    ->filterBy(new QueryFilter('status', 'active', QueryFilterTypeEnum::EXACT))
+    ->sortBy(new QuerySort('created_at', QuerySortTypeEnum::DESC))
     ->paginate(new QueryPaginate(15));
 
 $params = (new TypesenseQueryTransformer())->toSearchParams($query);
