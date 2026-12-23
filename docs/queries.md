@@ -231,7 +231,8 @@ The parameter bag keyed by `QueryParameterEnum`.
 | `remove` | `remove(QueryParameterEnum $key): self` | Unset. |
 | `merge` | `merge(self\|array $parameters): self` | Merge enum-keyed values. |
 | `reset` | `reset(): self` | Clear all. |
-| `toRawArray` | `toRawArray(): array` | Raw values (objects, not wire strings); internal escape hatch, rendered by the transformer. |
+| `toArray` | `toArray(): array` | Parameters exactly as stored, without defaults. |
+| `toRawArray` | `toRawArray(): array` | Same, but defaults `q` to `*`; internal escape hatch, rendered by the transformer. |
 
 ---
 

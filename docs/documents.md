@@ -28,7 +28,7 @@ public function __construct(
 | `transformer` | `transformer(): TypesenseTransformer` | Get or lazily create it. |
 | `search` | `search(Query $query): array` | Validate and render a [`Query`](queries.md), then search its collection. **Throws** `TypesenseCollectionNotFoundException`, `QueryProcessingException`. |
 | `searchRaw` | `searchRaw(string $collection, array $params): array` | Search with raw Typesense parameters. **Throws** `TypesenseCollectionNotFoundException`. |
-| `multiSearch` | `multiSearch(array $queries, array $common = [], bool $union = false): array` | Run several queries in one request. **Throws** `TypesenseCollectionNotFoundException`, `QueryProcessingException`. |
+| `multiSearch` | `multiSearch(array $queries, ?QueryParameter $common = null, bool $union = false): array` | Run several queries in one request. **Throws** `TypesenseCollectionNotFoundException`, `QueryProcessingException`. |
 | `find` | `find(string $collection, string $id): ?array` | Document by id, or `null` when the document is missing. **Throws** `TypesenseCollectionNotFoundException`. |
 | `findOrFail` | `findOrFail(string $collection, string $id): array` | Document by id. **Throws** `TypesenseCollectionNotFoundException`, `TypesenseDocumentNotFoundException`. |
 | `all` | `all(string $collection, DocumentExportParameter\|QueryFilter\|array\|null $parameter = null): array` | Decoded documents (via export). **Throws** `TypesenseCollectionNotFoundException`, `JsonException`. |
@@ -52,12 +52,12 @@ $results = $documents->multiSearch(
     (new Query('users'))->search(new QuerySearch('john'))->queryBy('username'),
     (new Query('products'))->search(new QuerySearch('hat'))->queryBy('title'),
   ],
-  common: ['per_page' => 5],
+  common: (new QueryParameter())->merge(['limit' => 10]),
   union: false
 );
 ```
 
-Each `Query` keeps its own collection; `$common` is sent as URL parameters for every search; `union: true` merges all hits into one ranked list. An empty list or a non-`Query` entry throws `QueryProcessingException`.
+Each `Query` keeps its own collection; `$common` is a [`QueryParameter`](queries.md) bag whose entries are sent as URL parameters for every search (`toArray()` returns them without defaults, and keys are limited to `QueryParameterEnum` values); `union: true` merges all hits into one ranked list. An empty list or a non-`Query` entry throws `QueryProcessingException`.
 
 ---
 
@@ -105,26 +105,31 @@ Options for an export.
 
 ```php
 public function __construct(
-  ?string $filterBy = null,          // Typesense filter expression
-  array $includeFields = [],        // list<string>
-  array $excludeFields = []         // list<string>
+  QueryFilter|array|string|null $filterBy = null,  // raw expression, one filter or a list
+  array $includeFields = [],                      // list<string>
+  array $excludeFields = []                       // list<string>
 )
 ```
 
-**Throws:** `QueryProcessingException` for a whitespace-only filter (also from `setFilterBy()`) or a non-string/empty field name.
+**Throws:** `QueryProcessingException` for a whitespace-only filter string, an invalid filter field/list, or a non-string/empty field name.
 
 | Method | Signature |
 |---|---|
-| `getFilterBy` / `setFilterBy` | `getFilterBy(): ?string` / `setFilterBy(?string $filterBy): self` (empty clears it) |
+| `getFilterBy` / `setFilterBy` | `getFilterBy(): QueryFilter\|array\|string\|null` / `setFilterBy(QueryFilter\|array\|string\|null $filterBy): self` (empty string clears it) |
 | `getIncludeFields` / `setIncludeFields` | `getIncludeFields(): array` / `setIncludeFields(array $includeFields): self` |
 | `getExcludeFields` / `setExcludeFields` | `getExcludeFields(): array` / `setExcludeFields(array $excludeFields): self` |
-| `toArray` | `toArray(): array` — omits empty values |
+| `toArray` | `toArray(): array` — omits empty values; `filter_by` stays as given (the repository compiles filter objects) |
 
 ```php
 $parameter = new DocumentExportParameter(filterBy: 'status:=active', includeFields: ['id', 'title']);
 
 $parameter->toArray();
 // ['filter_by' => 'status:=active', 'include_fields' => 'id,title']
+
+// A filter object or list works too; the document repository compiles it.
+$parameter = new DocumentExportParameter(
+  filterBy: [new QueryFilter('status', 'active', QueryFilterTypeEnum::EXACT)]
+);
 
 $typesense->repository()->document()->all('products', $parameter);
 ```

@@ -7,6 +7,7 @@ use JsonException;
 use Typesense\Exceptions\ObjectNotFound;
 use Yb\Typesense\Data\Query\DocumentExportParameter;
 use Yb\Typesense\Data\Query\DocumentImportParameter;
+use Yb\Typesense\Data\Query\QueryParameter;
 use Yb\Typesense\Data\Query\Query;
 use Yb\Typesense\Data\Query\QueryFilter;
 use Yb\Typesense\Exceptions\Document\TypesenseDocumentNotFoundException;
@@ -107,13 +108,16 @@ class TypesenseDocumentRepository
    * `union: true` merges every result set into one ranked hit list.
    *
    * @param array<int, Query> $queries One query per search request.
-   * @param array<string, mixed> $common Parameters applied to every search.
+   * @param ?QueryParameter $common Parameters applied to every search.
    * @param bool $union Whether to merge all hits into a single ranked result set.
    * @return array<string, mixed> The Typesense response.
    * @throws QueryProcessingException If the query list or a query parameter is invalid.
    */
-  public function multiSearch(array $queries, array $common = [], bool $union = false): array
-  {
+  public function multiSearch(
+    array $queries,
+    ?QueryParameter $common = null,
+    bool $union = false
+  ): array {
     $payload = ['searches' => $this->transformer()->query()->toMultiSearchParams($queries)];
 
     if ($union) {
@@ -124,7 +128,7 @@ class TypesenseDocumentRepository
       ->connection()
       ->connect()
       ->multiSearch
-      ->perform($payload, $common);
+      ->perform($payload, $common?->toArray() ?? []);
   }
 
   /**
@@ -357,8 +361,13 @@ class TypesenseDocumentRepository
     $params = match (true) {
       $parameter instanceof DocumentExportParameter => $parameter->toArray(),
       $parameter === null => [],
-      default => ['filter_by' => $this->transformer()->query()->toFilterExpression($parameter)],
+      default => ['filter_by' => $parameter],
     };
+
+    # A filter object (from either input shape) is compiled into an expression.
+    if (isset($params['filter_by']) && ! is_string($params['filter_by'])) {
+      $params['filter_by'] = $this->transformer()->query()->toFilterExpression($params['filter_by']);
+    }
 
     return $this->collection
       ->collection($collection)

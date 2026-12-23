@@ -8,17 +8,19 @@ use Yb\Typesense\Validators\TypesenseQueryValidator;
 /**
  * Parameters for exporting documents from a collection.
  *
- * Mirrors the query options the Typesense export endpoint understands:
- * a filter expression plus field projection.
+ * Mirrors the query options the Typesense export endpoint understands: a
+ * filter plus field projection. The filter may be a raw expression, one
+ * {@see QueryFilter} or a list of them; filter objects are compiled by the
+ * document repository before the request.
  */
 class DocumentExportParameter
 {
   /**
-   * Filter expression limiting the exported documents
+   * Filter limiting the exported documents
    *
-   * @var ?string
+   * @var QueryFilter|array<int, QueryFilter>|string|null
    */
-  private ?string $filterBy;
+  private QueryFilter|array|string|null $filterBy;
 
   /**
    * Fields to include in the export
@@ -37,14 +39,14 @@ class DocumentExportParameter
   /**
    * Constructor
    *
-   * @param ?string $filterBy Optional Typesense filter expression.
+   * @param QueryFilter|array<int, QueryFilter>|string|null $filterBy Optional filter input.
    * @param array<int, string> $includeFields Fields to include.
    * @param array<int, string> $excludeFields Fields to exclude.
    * @return void
-   * @throws QueryProcessingException If the filter is empty or a field name is invalid.
+   * @throws QueryProcessingException If the filter or a field name is invalid.
    */
   public function __construct(
-    ?string $filterBy = null,
+    QueryFilter|array|string|null $filterBy = null,
     array $includeFields = [],
     array $excludeFields = [],
   ) {
@@ -54,28 +56,41 @@ class DocumentExportParameter
   }
 
   /**
-   * Get the filter expression.
+   * Get the filter input.
    *
-   * @return ?string
+   * @return QueryFilter|array<int, QueryFilter>|string|null
    */
-  public function getFilterBy(): ?string
+  public function getFilterBy(): QueryFilter|array|string|null
   {
     return $this->filterBy;
   }
 
   /**
-   * Set the filter expression; an empty string clears it.
+   * Set the filter input; an empty string clears it.
    *
-   * @param ?string $filterBy
+   * A raw string must be a non-blank expression, a filter must have a valid
+   * field name, and a list must be a non-empty list of filters.
+   *
+   * @param QueryFilter|array<int, QueryFilter>|string|null $filterBy
    * @return self
-   * @throws QueryProcessingException If the expression is a whitespace-only string.
+   * @throws QueryProcessingException If the filter input is invalid.
    */
-  public function setFilterBy(?string $filterBy): self
+  public function setFilterBy(QueryFilter|array|string|null $filterBy): self
   {
-    TypesenseQueryValidator::validateFilterExpression($filterBy);
+    if ($filterBy instanceof QueryFilter) {
+      TypesenseQueryValidator::validateFilterField($filterBy->getField());
+    } elseif (is_array($filterBy)) {
+      TypesenseQueryValidator::validateFilters($filterBy);
+    } else {
+      TypesenseQueryValidator::validateFilterExpression($filterBy);
+    }
 
-    $trimmed = $filterBy !== null ? trim($filterBy) : null;
-    $this->filterBy = $trimmed !== '' ? $trimmed : null;
+    if (is_string($filterBy)) {
+      $trimmed = trim($filterBy);
+      $this->filterBy = $trimmed !== '' ? $trimmed : null;
+    } else {
+      $this->filterBy = $filterBy;
+    }
 
     return $this;
   }
@@ -133,9 +148,10 @@ class DocumentExportParameter
   /**
    * Render the parameters as Typesense export query options.
    *
-   * Empty values are omitted so the endpoint receives only what was set.
+   * Empty values are omitted. A filter object is left in place for the
+   * document repository to compile into an expression.
    *
-   * @return array{filter_by?: string, include_fields?: string, exclude_fields?: string}
+   * @return array{filter_by?: QueryFilter|array<int, QueryFilter>|string, include_fields?: string, exclude_fields?: string}
    */
   public function toArray(): array
   {

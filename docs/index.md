@@ -19,7 +19,10 @@ use Yb\Typesense\Data\Connection\Connection;
 use Yb\Typesense\Data\Connection\ConnectionConfig;
 use Yb\Typesense\Typesense;
 
-$config = require __DIR__ . '/config/typesense.php';
+$config = [
+  'api_key' => 'YOUR_API_KEY',
+  'nodes' => [['host' => 'localhost', 'port' => '8108']],
+];
 
 $typesense = new Typesense(
   new Connection(ConnectionConfig::fromArray($config))
@@ -43,5 +46,5 @@ $collections = $typesense->repository()->collection()->list();
 ## Notes
 
 - The library targets PHP 8.4+ and Typesense 30.x API semantics.
-- `config/` is local-only and excluded from Git; only the example structure is documented here with placeholder values.
+- Connection settings are documented with placeholder values (`YOUR_API_KEY`, `localhost`); never commit real credentials.
 - Every operation reaches Typesense through a lazily created `Typesense\Client` held by `Yb\Typesense\Data\Connection\Connection`.

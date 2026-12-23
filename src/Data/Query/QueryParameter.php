@@ -102,6 +102,19 @@ class QueryParameter
   }
 
   /**
+   * Render the configured parameters exactly as stored.
+   *
+   * Unlike {@see self::toRawArray()}, no default `q` is injected. Use this for
+   * plain parameter bags such as the common options of a multi-search.
+   *
+   * @return array<string, mixed>
+   */
+  public function toArray(): array
+  {
+    return $this->parameters;
+  }
+
+  /**
    * Render the configured parameters as a raw Typesense search payload.
    *
    * This is an internal escape hatch: values are stored as objects

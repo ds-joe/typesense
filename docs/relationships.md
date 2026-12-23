@@ -158,8 +158,13 @@ use Yb\Typesense\Data\Query\QuerySearch;
 use Yb\Typesense\Enums\Query\QueryIncludeStrategyEnum;
 use Yb\Typesense\Typesense;
 
+$config = [
+  'api_key' => 'YOUR_API_KEY',
+  'nodes' => [['host' => 'localhost', 'port' => '8108']],
+];
+
 $typesense = new Typesense(
-  new Connection(ConnectionConfig::fromArray(require __DIR__ . '/config/typesense.php'))
+  new Connection(ConnectionConfig::fromArray($config))
 );
 
 $documents = $typesense->repository()->document();

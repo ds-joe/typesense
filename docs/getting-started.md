@@ -22,18 +22,10 @@ composer require yb/typesense
 
 ## Configuration
 
-Local connection settings live in `config/typesense.php`. The `config/` directory is **excluded from Git**, so nothing there is committed or shared. Copy the tracked example and fill in your own values:
-
-```bash
-cp config/typesense.example.php config/typesense.php
-```
-
-The structure (placeholder values only):
+Connection settings are a plain array passed to `ConnectionConfig::fromArray()`; the package ships no config files. The supported structure (placeholder values only):
 
 ```php
-<?php
-
-return [
+$config = [
   'api_key' => 'YOUR_API_KEY',
   'nodes' => [
     [
@@ -66,8 +58,6 @@ return [
 use Yb\Typesense\Data\Connection\Connection;
 use Yb\Typesense\Data\Connection\ConnectionConfig;
 use Yb\Typesense\Typesense;
-
-$config = require __DIR__ . '/config/typesense.php';
 
 $typesense = new Typesense(
   new Connection(ConnectionConfig::fromArray($config))

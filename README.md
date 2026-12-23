@@ -26,11 +26,7 @@ composer require yb/typesense
 
 ## Configuration
 
-Connection settings live in `config/typesense.php`. The `config/` directory is excluded from Git, so your credentials are never committed. Copy the example file and fill in your own values:
-
-```bash
-cp config/typesense.example.php config/typesense.php
-```
+Connection settings are a plain array passed to `ConnectionConfig::fromArray()`; the package ships no config files. Use placeholder values such as `'api_key' => 'YOUR_API_KEY'` and `'nodes' => [['host' => 'localhost', 'port' => '8108']]`.
 
 See [Getting started](docs/getting-started.md) for the full configuration structure and connection setup.
 
@@ -41,7 +37,10 @@ use Yb\Typesense\Data\Connection\Connection;
 use Yb\Typesense\Data\Connection\ConnectionConfig;
 use Yb\Typesense\Typesense;
 
-$config = require __DIR__ . '/config/typesense.php';
+$config = [
+  'api_key' => 'YOUR_API_KEY',
+  'nodes' => [['host' => 'localhost', 'port' => '8108']],
+];
 
 $typesense = new Typesense(
   new Connection(ConnectionConfig::fromArray($config))
