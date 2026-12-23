@@ -61,5 +61,6 @@ Complete guides, with every public class and method, live in [`docs/`](docs/inde
 | [docs/collections.md](docs/collections.md) | Collection repository and the schema models (`Collection`, `Field`, `CollectionAlteration`) |
 | [docs/documents.md](docs/documents.md) | Document repository and the import/export parameter objects |
 | [docs/queries.md](docs/queries.md) | The `Query` builder and all query parameter objects |
+| [docs/relationships.md](docs/relationships.md) | Joining related collections end to end, from schema references to loaded search hits |
 | [docs/validation-and-transformation.md](docs/validation-and-transformation.md) | Validators, transformers and exceptions |
 | [docs/enums-and-reference.md](docs/enums-and-reference.md) | Every enum and a complete class index |

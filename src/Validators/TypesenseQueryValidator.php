@@ -6,6 +6,7 @@ use Yb\Typesense\Data\Query\Query;
 use Yb\Typesense\Data\Query\QueryFilter;
 use Yb\Typesense\Data\Query\QueryInclude;
 use Yb\Typesense\Data\Query\QueryPaginate;
+use Yb\Typesense\Data\Query\QueryRelation;
 use Yb\Typesense\Data\Query\QuerySearch;
 use Yb\Typesense\Data\Query\QuerySort;
 use Yb\Typesense\Enums\Query\QueryFilterTypeEnum;
@@ -392,6 +393,43 @@ class TypesenseQueryValidator
     foreach ($sorts as $sort) {
       if (! $sort instanceof QuerySort) {
         throw new QueryProcessingException('`sort_by` entries must be QuerySort instances.');
+      }
+    }
+  }
+
+  /**
+   * Validate a related-collection selector.
+   *
+   * @param QueryRelation $relation The relation to validate.
+   * @return void
+   * @throws QueryProcessingException If the collection name or field list is invalid.
+   */
+  public static function validateRelation(QueryRelation $relation): void
+  {
+    $collection = $relation->getCollection();
+
+    if ($collection === '' || preg_match('/^[A-Za-z0-9_-]+$/', $collection) !== 1) {
+      throw new QueryProcessingException(sprintf(
+        'Relation collection must be a non-empty collection name, `%s` given.',
+        $collection,
+      ));
+    }
+
+    $fields = $relation->getFields();
+
+    if ($fields === '*') {
+      return;
+    }
+
+    $fields = is_array($fields) ? $fields : [$fields];
+
+    if ($fields === []) {
+      throw new QueryProcessingException('Relation fields must not be empty; use `*` for every field.');
+    }
+
+    foreach ($fields as $field) {
+      if (! is_string($field) || trim($field) === '' || preg_match('/[(),]/', $field) === 1) {
+        throw new QueryProcessingException('Relation fields must be non-empty field names without `(`, `)` or `,`.');
       }
     }
   }

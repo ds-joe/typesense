@@ -97,6 +97,7 @@ Every class in `src/` and where it is documented.
 | `QueryInclude` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
 | `QueryPaginate` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
 | `QueryParameter` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
+| `QueryRelation` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
 | `QuerySearch` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
 | `QuerySort` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
 | `DocumentImportParameter` | `Yb\Typesense\Data\Query` | [Documents](documents.md) |

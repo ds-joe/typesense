@@ -2,6 +2,7 @@
 
 namespace Yb\Typesense\Data\Query;
 
+use Yb\Typesense\Enums\Query\QueryIncludeStrategyEnum;
 use Yb\Typesense\Enums\Query\QueryParameterEnum;
 use Yb\Typesense\Exceptions\Query\QueryProcessingException;
 use Yb\Typesense\Validators\TypesenseQueryValidator;
@@ -121,6 +122,29 @@ class Query
     $existingIncludes = $this->parameters->get(QueryParameterEnum::INCLUDE_FIELDS, []);
     $existingIncludes[] = $include;
     $this->parameters->set(QueryParameterEnum::INCLUDE_FIELDS, $existingIncludes);
+    return $this;
+  }
+
+  /**
+   * Load related collection data into each hit (`$collection(fields)`).
+   *
+   * Each relation is validated and appended as an `include_fields` selector;
+   * the relation's strategy controls how the joined document is merged.
+   *
+   * @param QueryRelation ...$relations The relations to load.
+   * @return self
+   * @throws QueryProcessingException If a relation is invalid.
+   * @example
+   *   $query->with(new QueryRelation('authors', ['name'], QueryIncludeStrategyEnum::MERGE))
+   *     => ['include_fields' => '$authors(name, strategy:merge)']
+   */
+  public function with(QueryRelation ...$relations): self
+  {
+    foreach ($relations as $relation) {
+      TypesenseQueryValidator::validateRelation($relation);
+      $this->include($relation->toInclude());
+    }
+
     return $this;
   }
 

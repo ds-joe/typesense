@@ -71,6 +71,22 @@ $query
   ->sortBy(new QuerySort('created_at', QuerySortTypeEnum::DESC));
 ```
 
+### Related collections
+
+**`with`** `with(QueryRelation ...$relations): self`
+
+Loads related collection data into every hit by appending `$collection(fields)` selectors to `include_fields`. The related collection must be reachable through a `reference` field in the schema; the relation's strategy controls how the joined document is merged (`merge`, `nest`, `nest_array`).
+
+```php
+$query->with(
+  new QueryRelation('authors', ['name'], QueryIncludeStrategyEnum::MERGE),
+  new QueryRelation('genres', '*', QueryIncludeStrategyEnum::NEST),
+);
+// include_fields = "$authors(name, strategy:merge),$genres(*, strategy:nest)"
+```
+
+See [Relationships](relationships.md) for the full guide, including join filters and sorts.
+
 ## Pagination
 
 | Method | Signature | Effect |
@@ -252,5 +268,29 @@ public function __construct(string $field, QuerySortTypeEnum $type = QuerySortTy
 |---|---|
 | `getField` / `setField` | `getField(): string` / `setField(string $field): self` |
 | `getType` / `setType` | `getType(): QuerySortTypeEnum` / `setType(QuerySortTypeEnum $type): self` |
+
+---
+
+# `Yb\Typesense\Data\Query\QueryRelation`
+
+Describes one related collection loaded into hits. Consumed by `Query::with()`.
+
+```php
+public function __construct(
+  string $collection,
+  array|string $fields = '*',
+  ?QueryIncludeStrategyEnum $strategy = null
+)
+```
+
+| Method | Signature | Description |
+|---|---|---|
+| `getCollection` / `setCollection` | `getCollection(): string` / `setCollection(string $collection): self` | Related collection name (trimmed). |
+| `getFields` / `setFields` | `getFields(): array\|string` / `setFields(array\|string $fields): self` | Fields to return, or `*` for all. |
+| `getStrategy` / `setStrategy` | `getStrategy(): ?QueryIncludeStrategyEnum` / `setStrategy(?QueryIncludeStrategyEnum $strategy): self` | Merge strategy. |
+| `toSelector` | `toSelector(): string` | `$authors(name,role)` without the strategy. |
+| `toInclude` | `toInclude(): QueryInclude` | Selector plus strategy as an include entry. |
+
+Validation happens in `TypesenseQueryValidator::validateRelation()` when the relation is passed to `Query::with()`: the collection name must be non-empty, and fields must be `*` or a non-empty list of plain field names.
 
 Next: [Validation and transformation](validation-and-transformation.md) · [Enums and reference](enums-and-reference.md)

@@ -7,9 +7,10 @@
 1. [Getting started](getting-started.md) — requirements, installation, configuration, bootstrapping, the `Typesense` facade, `ConnectionConfig`, `Connection` and the master `TypesenseRepository`.
 2. [Collections](collections.md) — create, inspect, alter, clone, list and delete collections; the `Collection`, `Field` and `CollectionAlteration` schema models.
 3. [Documents](documents.md) — index, fetch, update, delete, import, export, search and multi-search documents; import/export parameter objects.
-4. [Queries](queries.md) — the `Query` builder and every parameter object (`QueryFilter`, `QuerySort`, `QueryInclude`, `QuerySearch`, `QueryPaginate`, `QueryParameter`).
-5. [Validation and transformation](validation-and-transformation.md) — the master validator, the query and schema validators, the query transformer and the exception hierarchy.
-6. [Enums and reference](enums-and-reference.md) — every enum case and a complete class index.
+4. [Queries](queries.md) — the `Query` builder and every parameter object (`QueryFilter`, `QuerySort`, `QueryInclude`, `QuerySearch`, `QueryPaginate`, `QueryParameter`, `QueryRelation`).
+5. [Relationships](relationships.md) — joining related collections end to end: reference fields, `with()`, join filters and sorts.
+6. [Validation and transformation](validation-and-transformation.md) — the master validator, the query and schema validators, the query transformer and the exception hierarchy.
+7. [Enums and reference](enums-and-reference.md) — every enum case and a complete class index.
 
 ## Quick example
 
@@ -35,6 +36,7 @@ $collections = $typesense->repository()->collection()->list();
 | [collections.md](collections.md) | Collection repository and schema models |
 | [documents.md](documents.md) | Document repository and document parameter objects |
 | [queries.md](queries.md) | `Query` builder and query value objects |
+| [relationships.md](relationships.md) | Joining related collections: reference fields, `with()`, join filters and sorts |
 | [validation-and-transformation.md](validation-and-transformation.md) | Validators, transformers and exceptions |
 | [enums-and-reference.md](enums-and-reference.md) | All enums and the class index |
 
