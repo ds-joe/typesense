@@ -21,6 +21,13 @@ class TypesenseCollectionRepository
   private Connection $connection;
 
   /**
+   * Cached collection existence, keyed by collection name.
+   *
+   * @var array<string, bool>
+   */
+  private array $existence = [];
+
+  /**
    * Initialize the repository with the connection it uses to reach Typesense.
    *
    * @param Connection $connection Connection manager that resolves the Typesense client.
@@ -83,10 +90,15 @@ class TypesenseCollectionRepository
       throw new TypesenseCollectionAlreadyExistsException($collection->getName());
     }
 
-    return $this->connection
+    $created = $this->connection
       ->connect()
       ->collections
       ->create($collection->toArray());
+
+    # The collection now exists; keep the cache truthful.
+    $this->existence[$collection->getName()] = true;
+
+    return $created;
   }
 
   /**
@@ -125,19 +137,36 @@ class TypesenseCollectionRepository
   {
     $this->get($name);
 
-    return $this->collection($name)->delete();
+    $deleted = $this->collection($name)->delete();
+
+    # The collection is gone; drop the cached answer.
+    unset($this->existence[$name]);
+
+    return $deleted;
   }
 
   /**
    * Determine whether a collection with the given name exists.
    *
-   * Lists the collection summaries once and matches by name, so callers can
-   * check existence without retrieving a collection that may not exist.
+   * The first lookup lists the collection summaries once; later lookups reuse
+   * the cached answer until the collection is created or deleted through this
+   * repository.
    *
    * @param string $name The collection name.
    * @return bool True when the collection exists, false otherwise.
    */
   private function exists(string $name): bool
+  {
+    return $this->existence[$name] ??= $this->fetchExistence($name);
+  }
+
+  /**
+   * Ask Typesense whether a collection exists.
+   *
+   * @param string $name The collection name.
+   * @return bool True when Typesense lists the collection, false otherwise.
+   */
+  private function fetchExistence(string $name): bool
   {
     foreach ($this->connection->connect()->collections->retrieve() as $collection) {
       if (($collection['name'] ?? null) === $name) {

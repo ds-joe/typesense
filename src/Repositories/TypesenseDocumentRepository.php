@@ -4,8 +4,9 @@
 namespace Yb\Typesense\Repositories;
 
 use JsonException;
+use Yb\Typesense\Data\Query\DocumentExportParameter;
+use Yb\Typesense\Data\Query\DocumentImportParameter;
 use Yb\Typesense\Data\Query\Query;
-use Yb\Typesense\Enums\Document\DocumentImportActionEnum;
 use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
 use Yb\Typesense\Transformers\TypesenseTransformer;
 
@@ -118,14 +119,14 @@ class TypesenseDocumentRepository
    * Optional export parameters (e.g. `filter_by`) narrow the result.
    *
    * @param string $collection The collection name.
-   * @param array $queryParams Optional Typesense export parameters.
+   * @param ?DocumentExportParameter $parameter Optional export options.
    * @return array<int, array<string, mixed>> The decoded documents.
    * @throws TypesenseCollectionNotFoundException If the collection does not exist.
    * @throws JsonException If an exported line is not valid JSON.
    */
-  public function all(string $collection, array $queryParams = []): array
+  public function all(string $collection, ?DocumentExportParameter $parameter = null): array
   {
-    $export = $this->export($collection, $queryParams);
+    $export = $this->export($collection, $parameter);
 
     if (trim($export) === '') {
       return [];
@@ -253,42 +254,47 @@ class TypesenseDocumentRepository
   /**
    * Import documents in bulk.
    *
+   * An empty document list is a no-op: the client cannot decode the empty
+   * response an empty payload would produce.
+   *
    * @param string $collection The collection name.
    * @param array $documents The documents to import.
-   * @param DocumentImportActionEnum $action The action applied to every document.
-   * @param int $batchSize The number of documents sent per request.
+   * @param ?DocumentImportParameter $parameter The import options; defaults to upsert with a batch size of 500.
    * @return mixed The per-document results as returned by Typesense.
    * @throws TypesenseCollectionNotFoundException If the collection does not exist.
    */
   public function import(
     string $collection,
     array $documents,
-    DocumentImportActionEnum $action = DocumentImportActionEnum::UPSERT,
-    int $batchSize = 500
+    ?DocumentImportParameter $parameter = null
   ): mixed {
+    # Nothing to import: the client cannot decode an empty response.
+    if ($documents === []) {
+      return [];
+    }
+
+    $parameter ??= new DocumentImportParameter();
+
     return $this->collection
       ->collection($collection)
       ->documents
-      ->import($documents, [
-        'action' => $action->value,
-        'batch_size' => $batchSize,
-      ]);
+      ->import($documents, $parameter->toArray());
   }
 
   /**
-   * Export every document of a collection as JSONL.
+   * Export documents of a collection as JSONL.
    *
    * @param string $collection The collection name.
-   * @param array $queryParams Optional Typesense export parameters.
+   * @param ?DocumentExportParameter $parameter Optional export options.
    * @return string The documents in JSONL format.
    * @throws TypesenseCollectionNotFoundException If the collection does not exist.
    */
-  public function export(string $collection, array $queryParams = []): string
+  public function export(string $collection, ?DocumentExportParameter $parameter = null): string
   {
     return $this->collection
       ->collection($collection)
       ->documents
-      ->export($queryParams);
+      ->export($parameter?->toArray() ?? []);
   }
 
 }

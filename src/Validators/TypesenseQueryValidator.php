@@ -215,6 +215,53 @@ class TypesenseQueryValidator
   }
 
   /**
+   * Validate a bulk import batch size.
+   *
+   * @param int $batchSize The number of documents sent per request.
+   * @return void
+   * @throws QueryProcessingException If the batch size is less than 1.
+   */
+  public static function validateBatchSize(int $batchSize): void
+  {
+    if ($batchSize < 1) {
+      throw new QueryProcessingException(sprintf(
+        'Batch size must be at least 1, %d given.',
+        $batchSize,
+      ));
+    }
+  }
+
+  /**
+   * Validate an optional `filter_by` expression.
+   *
+   * @param string|null $filterBy The filter expression, or null when unset.
+   * @return void
+   * @throws QueryProcessingException If the expression is a whitespace-only string.
+   */
+  public static function validateFilterExpression(?string $filterBy): void
+  {
+    if ($filterBy !== null && trim($filterBy) === '') {
+      throw new QueryProcessingException('`filter_by` must be a non-empty string or null.');
+    }
+  }
+
+  /**
+   * Validate a list of field names.
+   *
+   * @param array $fields The field names to validate.
+   * @return void
+   * @throws QueryProcessingException If an entry is not a non-empty string.
+   */
+  public static function validateFieldNames(array $fields): void
+  {
+    foreach ($fields as $field) {
+      if (! is_string($field) || trim($field) === '') {
+        throw new QueryProcessingException('Field names must be non-empty strings.');
+      }
+    }
+  }
+
+  /**
    * Validate one scalar value.
    *
    * @param mixed $value The value to validate.
