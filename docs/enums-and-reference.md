@@ -1,125 +1,75 @@
-# Enums and reference
+# Enums & Class Index
+
+Complete index of all **37** public classes, enums, and exceptions in `Yb\Typesense\`. Every name links directly to its dedicated documentation page.
+
+## Core & Connection
+
+| Class | Namespace | Description |
+|---|---|---|
+| `Typesense` | `Yb\Typesense` | Top-level facade wiring connection, validator, transformer, and repository |
+| `Connection` | `Yb\Typesense\Data\Connection` | Lazy lifecycle manager for the underlying `Typesense\Client` |
+| `ConnectionConfig` | `Yb\Typesense\Data\Connection` | Immutable, validated client configuration |
+
+## Repositories
+
+| Class | Namespace | Description |
+|---|---|---|
+| `TypesenseRepository` | `Yb\Typesense\Repositories` | Master aggregator exposing collection and document repositories |
+| `TypesenseCollectionRepository` | `Yb\Typesense\Repositories` | Create, retrieve, alter (`PATCH`), clone, list, and delete collections |
+| `TypesenseDocumentRepository` | `Yb\Typesense\Repositories` | Search, multi-search, CRUD, bulk import/export documents |
+
+## Schema Models
+
+| Class | Namespace | Description |
+|---|---|---|
+| `Collection` | `Yb\Typesense\Data\Schema` | Collection schema definition and `toArray()` payload builder |
+| `Field` | `Yb\Typesense\Data\Schema` | Single field schema definition with indexing, facet, sort, and vector options |
+| `CollectionAlteration` | `Yb\Typesense\Data\Schema` | Immutable ordered `PATCH` schema diff |
+
+## Query Builder & DTOs
+
+| Class | Namespace | Description |
+|---|---|---|
+| `Query` | `Yb\Typesense\Data\Query` | Fluent search query builder |
+| `QueryParameter` | `Yb\Typesense\Data\Query` | Enum-keyed query parameter bag |
+| `QuerySearch` | `Yb\Typesense\Data\Query` | Search term (`q`) and prefix matching mode |
+| `QueryFilter` | `Yb\Typesense\Data\Query` | Single filter fragment (`field`, `value`, `type`, `condition`) |
+| `QuerySort` | `Yb\Typesense\Data\Query` | Single sort rule (`field`, direction) |
+| `QueryInclude` | `Yb\Typesense\Data\Query` | Returned field or joined selector with optional strategy |
+| `QueryRelation` | `Yb\Typesense\Data\Query` | Related collection loader (`$collection(fields)`) |
+| `QueryPaginate` | `Yb\Typesense\Data\Query` | Page-based pagination (`per_page`, `page`) |
+| `DocumentImportParameter` | `Yb\Typesense\Data\Query` | Bulk import options (`action`, `batch_size`, echo flags, `dirty_values`) |
+| `DocumentExportParameter` | `Yb\Typesense\Data\Query` | Export options (`filter_by`, `include_fields`, `exclude_fields`) |
+
+## Transformers & Validators
+
+| Class | Namespace | Description |
+|---|---|---|
+| `TypesenseTransformer` | `Yb\Typesense\Transformers` | Master transformer exposing `query()` |
+| `TypesenseQueryTransformer` | `Yb\Typesense\Transformers` | Compiles `Query` and DTOs into Typesense API arrays/expressions |
+| `TypesenseValidator` | `Yb\Typesense\Validators` | Master validator exposing `query()` and `schema()` |
+| `TypesenseQueryValidator` | `Yb\Typesense\Validators` | Static query assertion helpers throwing `QueryProcessingException` |
+| `TypesenseSchemaValidator` | `Yb\Typesense\Validators` | Static schema assertion helpers throwing `InvalidArgumentException` |
 
 ## Enums
 
-### `Yb\Typesense\Enums\Query\QueryParameterEnum`
-
-Keys of the query parameter bag (`string`-backed). The transformer reads these keys.
-
-| Case | Value | Case | Value |
-|---|---|---|---|
-| `QUERY` | `q` | `FILTER_BY` | `filter_by` |
-| `QUERY_BY` | `query_by` | `SORT_BY` | `sort_by` |
-| `PREFIX` | `prefix` | `INCLUDE_FIELDS` | `include_fields` |
-| `PAGINATE` | `paginate` | `OFFSET` | `offset` |
-| `LIMIT` | `limit` | `QUERY_BY_WEIGHTS` | `query_by_weights` |
-| `EXCLUDE_FIELDS` | `exclude_fields` | `HIGHLIGHT_FIELDS` | `highlight_fields` |
-| `HIGHLIGHT_FULL_FIELDS` | `highlight_full_fields` | `HIGHLIGHT_AFFIX_NUM_TOKENS` | `highlight_affix_num_tokens` |
-| `HIGHLIGHT_START_TAG` | `highlight_start_tag` | `HIGHLIGHT_END_TAG` | `highlight_end_tag` |
-| `SNIPPET_THRESHOLD` | `snippet_threshold` | `ENABLE_HIGHLIGHT_V1` | `enable_highlight_v1` |
-| `GROUP_BY` | `group_by` | `GROUP_LIMIT` | `group_limit` |
-| `GROUP_MISSING_VALUES` | `group_missing_values` | `GROUP_MAX_CANDIDATES` | `group_max_candidates` |
-
-### `Yb\Typesense\Enums\Query\QueryFilterConditionEnum`
-
-| Case | Value | `toQueryString()` |
+| Enum | Backing | Cases |
 |---|---|---|
-| `AND` | `and` | `&&` |
-| `OR` | `or` | `\|\|` |
+| `FieldTypeEnum` | `string` | 18 Typesense schema field types + `isTextSearchable()` |
+| `QueryParameterEnum` | `string` | 22 supported Typesense search parameter keys |
+| `QuerySearchTypeEnum` | `string` | `DEFAULT`, `EXACT` |
+| `QueryFilterTypeEnum` | `string` | 10 filter operators + `operator()`, `isComparison()` |
+| `QueryFilterConditionEnum` | `string` | `AND`, `OR` + `toQueryString()` |
+| `QuerySortTypeEnum` | `string` | `ASC`, `DESC` + `toQueryString()` |
+| `QueryIncludeStrategyEnum` | `string` | `MERGE`, `NEST`, `NEST_ARRAY` + `toQueryString()` |
+| `DocumentImportActionEnum` | `string` | `CREATE`, `UPDATE`, `UPSERT`, `EMPLACE` |
+| `DocumentImportDirtyValuesEnum` | `string` | `COERCE_OR_REJECT`, `COERCE_OR_DROP`, `DROP`, `REJECT` |
 
-### `Yb\Typesense\Enums\Query\QueryFilterTypeEnum`
+## Exceptions
 
-| Case | Value | `operator()` |
+| Exception | HTTP Code | Description |
 |---|---|---|
-| `DEFAULT` | `default` | `:` |
-| `EXACT` | `exact` | `:=` |
-| `RANGE` | `range` | `:` |
-| `IN` | `in` | `:` |
-| `NOT_EQUAL` | `not_equal` | `:!=` |
-| `NOT` | `not` | `:!` |
-| `GREATER_THAN` | `greater_than` | `:>` |
-| `GREATER_THAN_OR_EQUAL` | `greater_than_or_equal` | `:>=` |
-| `LESS_THAN` | `less_than` | `:<` |
-| `LESS_THAN_OR_EQUAL` | `less_than_or_equal` | `:<=` |
-
-`isComparison(): bool` is `true` for the four numeric comparison cases.
-
-### `Yb\Typesense\Enums\Query\QueryIncludeStrategyEnum`
-
-| Case | Value | `toQueryString()` |
-|---|---|---|
-| `MERGE` | `merge` | `strategy:merge` |
-| `NEST` | `nest` | `strategy:nest` |
-| `NEST_ARRAY` | `nest_array` | `strategy:nest_array` |
-
-### `Yb\Typesense\Enums\Query\QuerySearchTypeEnum`
-
-| Case | Value | Prefix behavior |
-|---|---|---|
-| `DEFAULT` | `default` | `prefix: true` (typeahead) |
-| `EXACT` | `exact` | `prefix: false` (whole token) |
-
-### `Yb\Typesense\Enums\Query\QuerySortTypeEnum`
-
-| Case | Value | `toQueryString()` |
-|---|---|---|
-| `ASC` | `asc` | `asc` |
-| `DESC` | `desc` | `desc` |
-
-### `Yb\Typesense\Enums\Schema\FieldTypeEnum`
-
-See [Collections § FieldTypeEnum](collections.md): 18 cases plus `isTextSearchable()`.
-
-### `Yb\Typesense\Enums\Document\DocumentImportActionEnum`
-
-See [Documents § DocumentImportActionEnum](documents.md): `CREATE`, `UPDATE`, `UPSERT`, `EMPLACE`.
-
-### `Yb\Typesense\Enums\Document\DocumentImportDirtyValuesEnum`
-
-See [Documents § DocumentImportDirtyValuesEnum](documents.md): `COERCE_OR_REJECT`, `COERCE_OR_DROP`, `DROP`, `REJECT`.
-
----
-
-## Class index
-
-Every class in `src/` and where it is documented.
-
-| Class | Namespace | Documented in |
-|---|---|---|
-| `Typesense` | `Yb\Typesense` | [Getting started](getting-started.md) |
-| `Connection` | `Yb\Typesense\Data\Connection` | [Getting started](getting-started.md) |
-| `ConnectionConfig` | `Yb\Typesense\Data\Connection` | [Getting started](getting-started.md) |
-| `Collection` | `Yb\Typesense\Data\Schema` | [Collections](collections.md) |
-| `Field` | `Yb\Typesense\Data\Schema` | [Collections](collections.md) |
-| `CollectionAlteration` | `Yb\Typesense\Data\Schema` | [Collections](collections.md) |
-| `Query` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
-| `QueryFilter` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
-| `QueryInclude` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
-| `QueryPaginate` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
-| `QueryParameter` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
-| `QueryRelation` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
-| `QuerySearch` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
-| `QuerySort` | `Yb\Typesense\Data\Query` | [Queries](queries.md) |
-| `DocumentImportParameter` | `Yb\Typesense\Data\Query` | [Documents](documents.md) |
-| `DocumentExportParameter` | `Yb\Typesense\Data\Query` | [Documents](documents.md) |
-| `TypesenseRepository` | `Yb\Typesense\Repositories` | [Getting started](getting-started.md) |
-| `TypesenseCollectionRepository` | `Yb\Typesense\Repositories` | [Collections](collections.md) |
-| `TypesenseDocumentRepository` | `Yb\Typesense\Repositories` | [Documents](documents.md) |
-| `TypesenseTransformer` | `Yb\Typesense\Transformers` | [Validation and transformation](validation-and-transformation.md) |
-| `TypesenseQueryTransformer` | `Yb\Typesense\Transformers` | [Validation and transformation](validation-and-transformation.md) |
-| `TypesenseValidator` | `Yb\Typesense\Validators` | [Validation and transformation](validation-and-transformation.md) |
-| `TypesenseQueryValidator` | `Yb\Typesense\Validators` | [Validation and transformation](validation-and-transformation.md) |
-| `TypesenseSchemaValidator` | `Yb\Typesense\Validators` | [Validation and transformation](validation-and-transformation.md) |
-| `QueryProcessingException` | `Yb\Typesense\Exceptions\Query` | [Validation and transformation](validation-and-transformation.md) |
-| `TypesenseCollectionNotFoundException` | `Yb\Typesense\Exceptions\Schema` | [Collections](collections.md) |
-| `TypesenseCollectionAlreadyExistsException` | `Yb\Typesense\Exceptions\Schema` | [Collections](collections.md) |
-| `TypesenseDocumentNotFoundException` | `Yb\Typesense\Exceptions\Document` | [Documents](documents.md) |
-| `QueryParameterEnum` | `Yb\Typesense\Enums\Query` | This page |
-| `QueryFilterConditionEnum` | `Yb\Typesense\Enums\Query` | This page |
-| `QueryFilterTypeEnum` | `Yb\Typesense\Enums\Query` | This page |
-| `QueryIncludeStrategyEnum` | `Yb\Typesense\Enums\Query` | This page |
-| `QuerySearchTypeEnum` | `Yb\Typesense\Enums\Query` | This page |
-| `QuerySortTypeEnum` | `Yb\Typesense\Enums\Query` | This page |
-| `FieldTypeEnum` | `Yb\Typesense\Enums\Schema` | [Collections](collections.md) |
-| `DocumentImportActionEnum` | `Yb\Typesense\Enums\Document` | [Documents](documents.md) |
-| `DocumentImportDirtyValuesEnum` | `Yb\Typesense\Enums\Document` | [Documents](documents.md) |
+| `QueryProcessingException` | — | Invalid query parameter or expression |
+| `TypesenseCollectionAlreadyExistsException` | `409` | Collection already exists on create/clone |
+| `TypesenseCollectionNotFoundException` | `404` | Collection does not exist |
+| `TypesenseDocumentNotFoundException` | `404` | Document ID does not exist in collection |

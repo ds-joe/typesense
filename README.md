@@ -63,3 +63,12 @@ Complete guides, with every public class and method, live in [`docs/`](docs/inde
 | [docs/relationships.md](docs/relationships.md) | Joining related collections end to end, from schema references to loaded search hits |
 | [docs/validation-and-transformation.md](docs/validation-and-transformation.md) | Validators, transformers and exceptions |
 | [docs/enums-and-reference.md](docs/enums-and-reference.md) | Every enum and a complete class index |
+
+Build the docs locally with PHP only:
+
+```bash
+composer docs:check   # verify internal links
+composer docs:build   # render Markdown to build/docs
+composer docs:api     # generate the phpDocumentor class reference
+php -S localhost:8000 -t build/docs
+```

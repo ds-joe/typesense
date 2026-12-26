@@ -1,214 +1,250 @@
 # Collections
 
-A collection is a Typesense search index with a declared schema. This guide covers the collection repository, the schema models it sends, and the exceptions it throws.
+Collections are the Typesense equivalent of database tables. This guide covers every collection workflow—defining schemas, creating, inspecting, altering (`PATCH`), cloning, listing, and deleting—with complete PHP examples and array outputs.
+
+## Defining a Schema
+
+Build a `Collection` from `Field` instances and `FieldTypeEnum` cases.
 
 ```php
 use Yb\Typesense\Data\Schema\Collection;
 use Yb\Typesense\Data\Schema\Field;
 use Yb\Typesense\Enums\Schema\FieldTypeEnum;
 
-$collection = new Collection(
-  'products',
-  [
-    new Field(name: 'title', type: FieldTypeEnum::STRING, index: true, searchable: true),
-    new Field(name: 'created_at', type: FieldTypeEnum::INT64, index: true, sortable: true),
-  ],
-  'created_at'
+$schema = new Collection(
+    name: 'products',
+    fields: [
+        new Field('title', FieldTypeEnum::STRING, searchable: true, sortable: true),
+        new Field('category', FieldTypeEnum::STRING, facet: true, searchable: true),
+        new Field('price', FieldTypeEnum::FLOAT, facet: true),
+        new Field('sku', FieldTypeEnum::STRING, facet: true, infix: true, truncateLen: 64),
+        new Field('created_at', FieldTypeEnum::INT64),
+        new Field('country_id', FieldTypeEnum::STRING, reference: 'countries.id'),
+    ],
+    default_sorting_field: 'created_at',
+    enable_nested_fields: false,
+);
+
+$payload = $schema->toArray();
+```
+
+**Expected output** *(local `Collection::toArray()` payload)*:
+
+```php
+[
+    'name' => 'products',
+    'fields' => [
+        ['name' => 'title', 'type' => 'string', 'optional' => false, 'index' => true, 'sort' => true],
+        ['name' => 'category', 'type' => 'string', 'optional' => false, 'index' => true, 'facet' => true],
+        ['name' => 'price', 'type' => 'float', 'optional' => false, 'index' => true, 'facet' => true],
+        ['name' => 'sku', 'type' => 'string', 'optional' => false, 'index' => true, 'facet' => true, 'infix' => true, 'truncate_len' => 64],
+        ['name' => 'created_at', 'type' => 'int64', 'optional' => false, 'index' => true],
+        ['name' => 'country_id', 'type' => 'string', 'optional' => false, 'index' => true, 'reference' => 'countries.id'],
+    ],
+    'default_sorting_field' => 'created_at',
+    'enable_nested_fields' => false,
+]
+```
+
+### Vector Fields & Helper Methods
+
+```php
+use Yb\Typesense\Data\Schema\Field;
+use Yb\Typesense\Enums\Schema\FieldTypeEnum;
+
+$embedding = (new Field('embedding', FieldTypeEnum::FLOAT_ARRAY))
+    ->setNumDim(1536)
+    ->setVecDist('cosine');
+
+$title = new Field('title', FieldTypeEnum::STRING, searchable: true);
+$title->isSearchable();       # true
+$optionalTitle = $title->cloneAsOptional();
+$optionalTitle->getOptional(); # true (original $title stays false)
+```
+
+## Creating a Collection
+
+```php
+$created = $typesense->repository()->collection()->create($schema);
+```
+
+**Expected output** *(representative Typesense server response)*:
+
+```php
+# Representative Typesense server response
+[
+    'name' => 'products',
+    'num_documents' => 0,
+    'fields' => [
+        ['name' => 'title', 'type' => 'string', 'facet' => false, 'index' => true, 'optional' => false],
+        ['name' => 'price', 'type' => 'float', 'facet' => true, 'index' => true, 'optional' => false],
+    ],
+    'default_sorting_field' => 'created_at',
+    'created_at' => 1735200000,
+]
+```
+
+## Retrieving a Collection & Resource Handle
+
+```php
+$repo = $typesense->repository()->collection();
+
+# Full collection schema from Typesense
+$definition = $repo->get('products');
+
+# Lightweight client-side handle (verifies existence first)
+$handle = $repo->collection('products');
+```
+
+**Expected output** *(representative Typesense server response for `get()`)*:
+
+```php
+# Representative Typesense server response
+[
+    'name' => 'products',
+    'num_documents' => 1240,
+    'fields' => [
+        ['name' => 'title', 'type' => 'string', 'facet' => false, 'index' => true, 'optional' => false],
+        ['name' => 'price', 'type' => 'float', 'facet' => true, 'index' => true, 'optional' => false],
+    ],
+    'default_sorting_field' => 'created_at',
+    'enable_nested_fields' => false,
+    'created_at' => 1735200000,
+]
+```
+
+## Listing Collections
+
+Pagination and field exclusion are applied **client-side** because `typesense-php` `6.1` does not forward query parameters on the list endpoint.
+
+```php
+$summaries = $typesense->repository()->collection()->list(
+    offset: 0,
+    limit: 2,
+    excludeFields: ['fields'],
 );
 ```
 
----
-
-# `Yb\Typesense\Repositories\TypesenseCollectionRepository`
+**Expected output** *(representative Typesense server response after excluding `fields`)*:
 
 ```php
-public function __construct(Connection $connection)
+# Representative Typesense server response
+[
+    ['name' => 'countries', 'num_documents' => 195, 'created_at' => 1735100000],
+    ['name' => 'products', 'num_documents' => 1240, 'created_at' => 1735200000],
+]
 ```
 
-| Method | Signature | Description |
-|---|---|---|
-| `connection` | `connection(): Connection` | The connection backing this repository. |
-| `collection` | `collection(string $name): Typesense\Collection` | Verify the collection exists (cached) and return the Typesense resource. **Throws** `TypesenseCollectionNotFoundException`. |
-| `get` | `get(string $name): array` | Retrieve the full collection definition. **Throws** `TypesenseCollectionNotFoundException`. |
-| `create` | `create(Collection $collection): mixed` | Create the collection from a schema. **Throws** `TypesenseCollectionAlreadyExistsException`. |
-| `update` | `update(string $name, CollectionAlteration $alterations): array` | Apply a schema `PATCH`. **Throws** `TypesenseCollectionNotFoundException`. |
-| `delete` | `delete(string $name): array` | Delete the collection and its documents. **Throws** `TypesenseCollectionNotFoundException`. |
-| `clone` | `clone(string $source, string $target, bool $copyDocuments = false): array` | Clone schema/overrides/synonyms (and optionally documents) into a new collection. **Throws** both collection exceptions. |
-| `list` | `list(int $offset = 0, ?int $limit = null, array $excludeFields = []): array` | List collection summaries. **Throws** `InvalidArgumentException` for negative `offset`/`limit`. |
+## Altering a Collection (`PATCH`)
 
-Existence checks are cached per collection name for the lifetime of the repository and invalidated by `create()`/`delete()`.
+Typesense applies collection schema `PATCH` operations **in exact array order**. Changing a field drops it first and immediately re-adds its new definition. Unpatchable changes (like changing `default_sorting_field`) belong in `$blocked`.
 
-```php
-$collections = $typesense->repository()->collection();
-
-$collections->create($collection);              // create
-$collections->get('products');                   // retrieve definition
-$collections->collection('products');            // Typesense\Collection resource
-$collections->list(offset: 0, limit: 10, excludeFields: ['fields']);
-$collections->clone('products', 'products_v2', copyDocuments: true);
-$collections->update('products', new CollectionAlteration(added: [$emailField]));
-$collections->delete('products');
-```
-
----
-
-# `Yb\Typesense\Data\Schema\Collection`
-
-Declarative collection schema; `toArray()` produces the create-collection payload.
-
-```php
-public function __construct(
-  string $name,
-  array $fields = [],                       // Collection::fields -> list<Field>
-  ?string $default_sorting_field = null,     // numeric, non-optional, indexed
-  ?bool $enable_nested_fields = null         // null leaves it to Typesense
-)
-```
-
-**Throws:** `InvalidArgumentException` when a field entry is not a `Field`, or when the default sorting field is not a declared numeric, non-optional, indexed field.
-
-| Method | Signature | Description |
-|---|---|---|
-| `getName` / `setName` | `getName(): string` / `setName(string $name): self` | Collection name (trimmed). |
-| `getFields` / `setFields` | `getFields(): array` / `setFields(array $fields): self` | Field list; setter re-validates the default sorting field. |
-| `getDefaultSortingField` / `setDefaultSortingField` | `getDefaultSortingField(): ?string` / `setDefaultSortingField(?string $default_sorting_field): self` | Default sort field; `null`/empty omits it from the payload. |
-| `getEnableNestedFields` / `setEnableNestedFields` | `getEnableNestedFields(): ?bool` / `setEnableNestedFields(?bool $enable_nested_fields): self` | Needed for `object` fields. |
-| `toArray` | `toArray(): array` | Typesense create payload: `name`, `fields`, optional `default_sorting_field` and `enable_nested_fields`. |
+<figure class="doc-diagram">
+  <svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="CollectionAlteration PATCH payload ordering">
+    <defs>
+      <marker id="arr-col" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--diagram-line)"/>
+      </marker>
+    </defs>
+    <rect x="20" y="24" width="160" height="72" rx="9" fill="var(--diagram-node)" stroke="var(--diagram-border)" stroke-width="1.5"/>
+    <text x="100" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="var(--diagram-text)">1. dropped</text>
+    <text x="100" y="70" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">{name, drop: true}</text>
+    <line x1="180" y1="60" x2="218" y2="60" stroke="var(--diagram-line)" stroke-width="1.5" marker-end="url(#arr-col)"/>
+    <rect x="225" y="24" width="215" height="72" rx="9" fill="var(--diagram-node-alt)" stroke="var(--diagram-border-blue)" stroke-width="1.5"/>
+    <text x="332" y="48" text-anchor="middle" font-size="13" font-weight="700" fill="var(--diagram-text)">2. changed (×2 ops)</text>
+    <text x="332" y="66" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">{name, drop: true}</text>
+    <text x="332" y="82" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">then full Field::toArray()</text>
+    <line x1="440" y1="60" x2="478" y2="60" stroke="var(--diagram-line)" stroke-width="1.5" marker-end="url(#arr-col)"/>
+    <rect x="485" y="24" width="175" height="72" rx="9" fill="var(--diagram-node)" stroke="var(--diagram-border)" stroke-width="1.5"/>
+    <text x="572" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="var(--diagram-text)">3. added</text>
+    <text x="572" y="70" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">full Field::toArray()</text>
+    <rect x="20" y="122" width="640" height="48" rx="9" fill="var(--diagram-node-accent)" stroke="var(--diagram-border-accent)" stroke-width="1.4" stroke-dasharray="5 4"/>
+    <text x="340" y="143" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--diagram-text)">blocked (excluded from PATCH payload)</text>
+    <text x="340" y="159" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">e.g. default_sorting_field changed — requires recreating the collection</text>
+  </svg>
+  <figcaption>Deterministic payload order produced by <code>CollectionAlteration::toArray()</code>.</figcaption>
+</figure>
 
 ```php
-$payload = $collection->toArray();
-// ['name' => 'products', 'fields' => [...], 'default_sorting_field' => 'created_at']
-```
+use Yb\Typesense\Data\Schema\CollectionAlteration;
+use Yb\Typesense\Data\Schema\Field;
+use Yb\Typesense\Enums\Schema\FieldTypeEnum;
 
----
-
-# `Yb\Typesense\Data\Schema\Field`
-
-One schema field. `toArray()` emits only non-default options; `optional` and `index` are always emitted.
-
-```php
-public function __construct(
-  string $name,
-  FieldTypeEnum $type,
-  ?string $reference = null,   // e.g. 'countries.id'
-  bool $facet = false,
-  bool $searchable = false,
-  bool $optional = false,
-  bool $index = true,
-  bool $sortable = false,
-  bool $infix = false,
-  bool $store = true,
-  ?string $locale = null,
-  bool $rangeIndex = false,
-  bool $stem = false,
-  int $truncateLen = 100,
-  int $numDim = 0,
-  string $vecDist = 'cosine',
-  array $tokenSeparators = [],
-  array $symbolsToIndex = [],
-)
-```
-
-**Throws:** `InvalidArgumentException` for `truncateLen < 1`, `numDim < 0`, `vecDist` not `cosine`/`ip`, or non-string/empty entries in `tokenSeparators`/`symbolsToIndex`.
-
-| Method | Signature | Notes |
-|---|---|---|
-| `getName` / `setName` | `getName(): string` / `setName(string $name): self` | Trimmed. |
-| `getType` / `setType` | `getType(): FieldTypeEnum` / `setType(FieldTypeEnum $type): self` | |
-| `getReference` / `setReference` | `getReference(): ?string` / `setReference(?string $reference): self` | Empty becomes `null`. |
-| `getFacet` / `setFacet` | `getFacet(): bool` / `setFacet(bool $facet): self` | Facets need `index: true`. |
-| `getSearchable` / `setSearchable` | `getSearchable(): bool` / `setSearchable(bool $searchable): self` | |
-| `getOptional` / `setOptional` | `getOptional(): bool` / `setOptional(bool $optional): self` | |
-| `getIndex` / `setIndex` | `getIndex(): bool` / `setIndex(bool $index): self` | |
-| `getSort` / `setSort` | `getSort(): bool` / `setSort(bool $sortable): self` | |
-| `getInfix` / `setInfix` | `getInfix(): bool` / `setInfix(bool $infix): self` | |
-| `getStore` / `setStore` | `getStore(): bool` / `setStore(bool $store): self` | |
-| `getLocale` / `setLocale` | `getLocale(): ?string` / `setLocale(?string $locale): self` | Empty clears. |
-| `getRangeIndex` / `setRangeIndex` | `getRangeIndex(): bool` / `setRangeIndex(bool $rangeIndex): self` | |
-| `getStem` / `setStem` | `getStem(): bool` / `setStem(bool $stem): self` | |
-| `getTruncateLen` / `setTruncateLen` | `getTruncateLen(): int` / `setTruncateLen(int $truncateLen): self` | Throws when `< 1`. |
-| `getNumDim` / `setNumDim` | `getNumDim(): int` / `setNumDim(int $numDim): self` | Throws when `< 0`. |
-| `getVecDist` / `setVecDist` | `getVecDist(): string` / `setVecDist(string $vecDist): self` | Throws unless `cosine` or `ip`. |
-| `getTokenSeparators` / `setTokenSeparators` | `getTokenSeparators(): array` / `setTokenSeparators(array $tokenSeparators): self` | Throws on invalid entries. |
-| `getSymbolsToIndex` / `setSymbolsToIndex` | `getSymbolsToIndex(): array` / `setSymbolsToIndex(array $symbolsToIndex): self` | Throws on invalid entries. |
-| `isSearchable` | `isSearchable(): bool` | `searchable && index && type->isTextSearchable()`. |
-| `cloneAsOptional` | `cloneAsOptional(): self` | Copy with `optional = true` (for adding required fields to non-empty collections). |
-| `toArray` | `toArray(): array` | Typesense field payload. |
-
----
-
-# `Yb\Typesense\Data\Schema\CollectionAlteration`
-
-Immutable schema diff for a collection `PATCH`.
-
-```php
-public function __construct(
-  array $added = [],    // list<Field>
-  array $changed = [],  // list<Field> (dropped then re-added)
-  array $dropped = [],  // list<string>
-  array $blocked = [],  // list<string> differences that require recreating the collection
-)
-```
-
-**Throws:** `InvalidArgumentException` for wrong entry types, blank names, duplicates, or a field name appearing in more than one bucket.
-
-Public readonly properties: `added`, `changed`, `dropped`, `blocked`.
-
-| Method | Signature | Description |
-|---|---|---|
-| `isEmpty` | `isEmpty(): bool` | No patch operations and no blocked differences. |
-| `hasPatchOperations` | `hasPatchOperations(): bool` | At least one add/change/drop. |
-| `hasBlocked` | `hasBlocked(): bool` | At least one unpatchable difference. |
-| `operationCount` | `operationCount(): int` | Entries `toArray()` will emit (changes count twice). |
-| `withOptionalAdditions` | `withOptionalAdditions(): self` | Copy where added fields are marked optional. |
-| `toArray` | `toArray(): array` | `['fields' => [...]]` ordered: drops, changed drop+add, additions. |
-
-```php
-$alteration = new CollectionAlteration(
-  added: [new Field(name: 'email', type: FieldTypeEnum::STRING, optional: true, index: true)],
-  dropped: ['legacy_field'],
+$diff = new CollectionAlteration(
+    added: [new Field('brand', FieldTypeEnum::STRING, facet: true)],
+    changed: [new Field('price', FieldTypeEnum::FLOAT, facet: true)],
+    dropped: ['old_sku'],
+    blocked: ['default_sorting_field changed from price to created_at'],
 );
 
-$repository->collection()->update('products', $alteration);
-```
+# Relax added fields to optional when altering a populated collection
+$safeDiff = $diff->withOptionalAdditions();
 
----
+$safeDiff->operationCount(); # 4 (1 drop + 2 for changed + 1 add)
+$safeDiff->hasBlocked();     # true
 
-# Exceptions
-
-| Class | Extends | Constructor | Accessors |
-|---|---|---|---|
-| `Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException` | `Typesense\Exceptions\ObjectNotFound` | `__construct(string $collectionName, ?Throwable $previous = null)` (code 404) | `getCollectionName(): string` |
-| `Yb\Typesense\Exceptions\Schema\TypesenseCollectionAlreadyExistsException` | `Typesense\Exceptions\ObjectAlreadyExists` | `__construct(string $collectionName, ?Throwable $previous = null)` (code 409) | `getCollectionName(): string` |
-
-```php
-use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
-
-try {
-  $collections->get('missing');
-} catch (TypesenseCollectionNotFoundException $exception) {
-  $exception->getCollectionName(); // "missing"
+if ($safeDiff->hasPatchOperations()) {
+    $patchPayload = $safeDiff->toArray();
+    $updated = $typesense->repository()->collection()->update('products', $safeDiff);
 }
 ```
 
----
+**Expected output** *(local `CollectionAlteration::toArray()` payload)*:
 
-# `Yb\Typesense\Enums\Schema\FieldTypeEnum`
+```php
+[
+    'fields' => [
+        ['name' => 'old_sku', 'drop' => true],
+        ['name' => 'price', 'drop' => true],
+        ['name' => 'price', 'type' => 'float', 'optional' => false, 'index' => true, 'facet' => true],
+        ['name' => 'brand', 'type' => 'string', 'optional' => true, 'index' => true, 'facet' => true],
+    ],
+]
+```
 
-String-backed enum of Typesense field types with one helper.
+## Cloning a Collection
 
-| Case | Value | Case | Value |
-|---|---|---|---|
-| `STRING` | `string` | `INT32_ARRAY` | `int32[]` |
-| `STRING_ARRAY` | `string[]` | `INT64` | `int64` |
-| `INT32` | `int32` | `INT64_ARRAY` | `int64[]` |
-| `FLOAT` | `float` | `FLOAT_ARRAY` | `float[]` |
-| `BOOL` | `bool` | `BOOL_ARRAY` | `bool[]` |
-| `GEOPOINT` | `geopoint` | `GEOPOINT_ARRAY` | `geopoint[]` |
-| `GEOPOLYGON` | `geopolygon` | `OBJECT` | `object` |
-| `OBJECT_ARRAY` | `object[]` | `STRING_WILDCARD` | `string*` |
-| `IMAGE` | `image` | `AUTO` | `auto` |
+```php
+$cloned = $typesense->repository()->collection()->clone('products', 'products_v2', copyDocuments: true);
+```
 
-`isTextSearchable(): bool` returns `true` only for `STRING`, `STRING_ARRAY`, `STRING_WILDCARD` and `AUTO` (the types Typesense accepts in `query_by`).
+**Expected output** *(representative Typesense server response)*:
 
-Next: [Documents](documents.md) · [Queries](queries.md)
+```php
+# Representative Typesense server response
+[
+    'name' => 'products_v2',
+    'num_documents' => 1240,
+    'fields' => [
+        ['name' => 'title', 'type' => 'string', 'index' => true, 'optional' => false],
+        ['name' => 'price', 'type' => 'float', 'facet' => true, 'index' => true, 'optional' => false],
+    ],
+    'default_sorting_field' => 'created_at',
+    'created_at' => 1735205000,
+]
+```
+
+## Deleting a Collection
+
+```php
+$deleted = $typesense->repository()->collection()->delete('products_old');
+```
+
+**Expected output** *(representative Typesense server response)*:
+
+```php
+# Representative Typesense server response
+[
+    'name' => 'products_old',
+    'num_documents' => 84,
+    'fields' => [
+        ['name' => 'title', 'type' => 'string', 'index' => true, 'optional' => false],
+    ],
+    'created_at' => 1730000000,
+]
+```
+
+## Related Classes
+
+- `TypesenseCollectionRepository` · `Collection` · `Field` · `CollectionAlteration` · `FieldTypeEnum`
+- `TypesenseCollectionNotFoundException` · `TypesenseCollectionAlreadyExistsException`

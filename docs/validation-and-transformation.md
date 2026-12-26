@@ -1,163 +1,113 @@
-# Validation and transformation
+# Validation & Transformation
 
-Two stages turn the typed objects into something Typesense understands:
+`yb/typesense` strictly separates **state**, **validation**, **transformation**, and **network calls**.
 
-1. **Validation** asserts that each stored value has the right shape and range.
-2. **Transformation** renders validated values into Typesense's flat parameter strings.
+## Layer Separation Diagram
 
-Both are exposed through the master `TypesenseTransformer` and `TypesenseValidator`, and both are also reachable from the repository layer.
+<figure class="doc-diagram">
+  <svg viewBox="0 0 760 185" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Separation of DTOs, Validators, Transformers, and Repositories">
+    <rect x="16" y="34" width="166" height="106" rx="10" fill="var(--diagram-node)" stroke="var(--diagram-border)" stroke-width="1.5"/>
+    <text x="99" y="64" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--diagram-text)">DTOs &amp; Enums</text>
+    <text x="99" y="86" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">src/Data/ · src/Enums/</text>
+    <text x="99" y="106" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">Hold typed state only</text>
+    <text x="99" y="122" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">No HTTP calls</text>
+    <rect x="202" y="34" width="168" height="106" rx="10" fill="var(--diagram-node-accent)" stroke="var(--diagram-border-accent)" stroke-width="1.5"/>
+    <text x="286" y="64" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--diagram-text)">Validators</text>
+    <text x="286" y="86" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">src/Validators/</text>
+    <text x="286" y="106" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">Assert only → void</text>
+    <text x="286" y="122" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">Throw domain exceptions</text>
+    <rect x="390" y="34" width="170" height="106" rx="10" fill="var(--diagram-node-alt)" stroke="var(--diagram-border-blue)" stroke-width="1.5"/>
+    <text x="475" y="64" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--diagram-text)">Transformers</text>
+    <text x="475" y="86" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">src/Transformers/</text>
+    <text x="475" y="106" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">DTOs → Typesense arrays</text>
+    <text x="475" y="122" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">Re-validate before emit</text>
+    <rect x="580" y="34" width="164" height="106" rx="10" fill="var(--diagram-node)" stroke="var(--diagram-border)" stroke-width="1.5"/>
+    <text x="662" y="64" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--diagram-text)">Repositories</text>
+    <text x="662" y="86" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">src/Repositories/</text>
+    <text x="662" y="106" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">Only layer calling</text>
+    <text x="662" y="122" text-anchor="middle" font-size="11" fill="var(--diagram-muted)">Typesense endpoints</text>
+  </svg>
+  <figcaption>Each layer has one strict responsibility across the entire package.</figcaption>
+</figure>
 
----
-
-# `Yb\Typesense\Transformers\TypesenseTransformer`
-
-Master transformer; lazily composes the query transformer.
-
-```php
-public function __construct(?TypesenseQueryTransformer $query = null)
-```
-
-| Method | Signature | Description |
-|---|---|---|
-| `setQuery` | `setQuery(TypesenseQueryTransformer $query): self` | Inject the query transformer. |
-| `query` | `query(): TypesenseQueryTransformer` | Get or lazily create it. |
-
-```php
-$params = $typesense->transformer()->query()->toSearchParams($query);
-```
-
----
-
-# `Yb\Typesense\Transformers\TypesenseQueryTransformer`
-
-All methods throw `Yb\Typesense\Exceptions\Query\QueryProcessingException` for unrenderable input.
-
-| Method | Signature | Description |
-|---|---|---|
-| `toSearchParams` | `toSearchParams(Query $query): array` | Render the whole parameter bag. Defaults `q` to `*`; validates every stored parameter first. |
-| `toMultiSearchParams` | `toMultiSearchParams(array $queries): array` | `array<int, Query>` → one payload per query with its `collection`; validates the list and each query. |
-| `toSearchExpression` | `toSearchExpression(QuerySearch $search): array` | `q` + `prefix` (`true`/`false`, or `true,false,...` per field). Wildcard terms emit no `prefix`. |
-| `toFilterExpression` | `toFilterExpression(string\|QueryFilter\|array $filter): string` | Compile filters; `AND` groups are parenthesized when combined with `OR`. Raw strings are validated and trimmed. |
-| `toSortExpression` | `toSortExpression(array $sorts): string` | `field:asc,other:desc`. |
-| `toIncludeExpression` | `toIncludeExpression(array $includes): string` | `field,$join(name, strategy:merge)`. |
+## Validation Examples
 
 ```php
-$transformer = $typesense->transformer()->query();
-
-$transformer->toSearchParams($query);
-// ['q' => 'john', 'prefix' => true, 'query_by' => 'title,body', 'filter_by' => 'status:=active']
-
-$transformer->toFilterExpression([
-  new QueryFilter('status', 'active', QueryFilterTypeEnum::EXACT),
-  new QueryFilter('role', ['admin'], QueryFilterTypeEnum::IN, QueryFilterConditionEnum::OR),
-]);
-// "status:=active || role:[admin]"
-
-$transformer->toMultiSearchParams([
-  (new Query('users'))->search(new QuerySearch('john'))->queryBy('username'),
-]);
-// [['collection' => 'users', 'q' => 'john', 'prefix' => true, 'query_by' => 'username']]
-```
-
----
-
-# `Yb\Typesense\Validators\TypesenseQueryValidator`
-
-Static assertions for query values. Every method is `public static`, returns `void`, and throws `QueryProcessingException` on failure.
-
-| Method | Signature | Validates |
-|---|---|---|
-| `validateSearch` | `validateSearch(mixed $search): void` | A `QuerySearch` instance. |
-| `validateSearchTypes` | `validateSearchTypes(mixed $type): void` | A `QuerySearchTypeEnum` or non-empty list of them. |
-| `validateQueryBy` | `validateQueryBy(mixed $fields): void` | Non-empty list of non-empty strings. |
-| `validateQueryByRequired` | `validateQueryByRequired(string $query, ?string $queryBy): void` | A non-wildcard term has `query_by`. |
-| `validateFilters` | `validateFilters(mixed $filters): void` | Non-empty list of `QueryFilter`, each with a valid field name. |
-| `validateFilterField` | `validateFilterField(mixed $field): void` | Field matches `[A-Za-z0-9_.$-]+`. |
-| `validateQueries` | `validateQueries(mixed $queries): void` | Non-empty list of `Query` instances. |
-| `validateFilterValue` | `validateFilterValue(QueryFilter $filter): void` | The value fits the filter type. |
-| `validateScalarOrList` | `validateScalarOrList(mixed $value): void` | Scalar or non-empty list of scalars. |
-| `validateList` | `validateList(mixed $value): void` | Non-empty array of scalars. |
-| `validateRange` | `validateRange(mixed $value): void` | Exactly two scalars. |
-| `validateComparable` | `validateComparable(mixed $value): void` | Int, float or numeric string. |
-| `validateQueryByWeights` | `validateQueryByWeights(mixed $weights, ?array $queryBy): void` | Integers/digit strings 0–127, count matches `query_by`. |
-| `validateFieldList` | `validateFieldList(mixed $fields, string $label): void` | Non-empty list of non-empty strings. |
-| `validateNonNegativeInt` | `validateNonNegativeInt(mixed $value, string $label): void` | Integer `>= 0`. |
-| `validatePositiveInt` | `validatePositiveInt(mixed $value, string $label): void` | Integer `>= 1`. |
-| `validateNonEmptyString` | `validateNonEmptyString(mixed $value, string $label): void` | Non-blank string. |
-| `validateBool` | `validateBool(mixed $value, string $label): void` | Boolean. |
-| `validateSorts` | `validateSorts(mixed $sorts): void` | Non-empty list of `QuerySort`, at most 3. |
-| `validateIncludes` | `validateIncludes(mixed $includes): void` | Non-empty list of `QueryInclude`. |
-| `validatePagination` | `validatePagination(mixed $paginate): void` | `QueryPaginate` with `per_page` 1–250 and `page >= 1`. |
-| `validateBatchSize` | `validateBatchSize(int $batchSize): void` | `>= 1`. |
-| `validateFilterExpression` | `validateFilterExpression(?string $filterBy): void` | `null` or a non-blank expression. |
-| `validateFieldNames` | `validateFieldNames(array $fields): void` | Every entry is a non-empty string. |
-
-```php
+use Yb\Typesense\Data\Query\QueryPaginate;
+use Yb\Typesense\Data\Schema\Field;
+use Yb\Typesense\Enums\Schema\FieldTypeEnum;
 use Yb\Typesense\Validators\TypesenseQueryValidator;
+use Yb\Typesense\Validators\TypesenseSchemaValidator;
 
-TypesenseQueryValidator::validatePositiveInt(10, 'limit'); // ok
-TypesenseQueryValidator::validatePositiveInt(0, 'limit');  // throws QueryProcessingException
+# Query validator assertions (return void or throw QueryProcessingException)
+TypesenseQueryValidator::validatePagination(new QueryPaginate(perPage: 25, page: 1));
+TypesenseQueryValidator::validateFilterField('$countries.code');
+
+# Schema validator assertions (return void or throw \InvalidArgumentException)
+$fields = [new Field('created_at', FieldTypeEnum::INT64, optional: false, index: true)];
+TypesenseSchemaValidator::validateFields($fields);
+TypesenseSchemaValidator::validateDefaultSortingField($fields, 'created_at');
+TypesenseSchemaValidator::validateListPagination(offset: 0, limit: 25);
 ```
 
----
-
-# `Yb\Typesense\Validators\TypesenseSchemaValidator`
-
-Static assertions for collection schemas. Throws `InvalidArgumentException`.
-
-| Method | Signature | Validates |
-|---|---|---|
-| `validateFields` | `validateFields(array $fields): void` | Every entry is a `Field`. |
-| `validateListPagination` | `validateListPagination(int $offset, ?int $limit): void` | `offset >= 0` and `limit` null or `>= 0`. |
-| `validateDefaultSortingField` | `validateDefaultSortingField(array $fields, string $name): void` | Field is declared, numeric, non-optional and indexed. |
+## Transformation Examples
 
 ```php
-TypesenseSchemaValidator::validateDefaultSortingField($collection->getFields(), 'created_at');
+use Yb\Typesense\Data\Query\Query;
+use Yb\Typesense\Data\Query\QueryInclude;
+use Yb\Typesense\Data\Query\QuerySearch;
+use Yb\Typesense\Data\Query\QuerySort;
+use Yb\Typesense\Enums\Query\QueryIncludeStrategyEnum;
+use Yb\Typesense\Enums\Query\QuerySearchTypeEnum;
+use Yb\Typesense\Enums\Query\QuerySortTypeEnum;
+
+$qt = $typesense->transformer()->query();
+
+$qt->toSearchExpression(new QuerySearch('key', [QuerySearchTypeEnum::DEFAULT, QuerySearchTypeEnum::EXACT]));
+# ['q' => 'key', 'prefix' => 'true,false']
+
+$qt->toSortExpression([new QuerySort('price', QuerySortTypeEnum::ASC), new QuerySort('created_at', QuerySortTypeEnum::DESC)]);
+# 'price:asc,created_at:desc'
+
+$qt->toIncludeExpression([new QueryInclude('*'), new QueryInclude('$countries(name)', QueryIncludeStrategyEnum::MERGE)]);
+# '*,$countries(name, strategy:merge)'
+
+$qt->toMultiSearchParams([
+    (new Query('products'))->search(new QuerySearch('desk'))->queryBy('title'),
+    (new Query('articles'))->search(new QuerySearch('desk'))->queryBy('headline'),
+]);
 ```
 
----
+## Exceptions & Error Handling
 
-# `Yb\Typesense\Validators\TypesenseValidator`
-
-Master validator registering the query and schema validators.
-
-```php
-public function __construct(
-  ?TypesenseQueryValidator $query = null,
-  ?TypesenseSchemaValidator $schema = null
-)
-```
-
-| Method | Signature | Description |
-|---|---|---|
-| `setQuery` | `setQuery(TypesenseQueryValidator $query): self` | Inject the query validator. |
-| `query` | `query(): TypesenseQueryValidator` | Get or lazily create it. |
-| `setSchema` | `setSchema(TypesenseSchemaValidator $schema): self` | Inject the schema validator. |
-| `schema` | `schema(): TypesenseSchemaValidator` | Get or lazily create it. |
+| Exception | Extends | HTTP Code | When Thrown |
+|---|---|---|---|
+| `QueryProcessingException` | `InvalidArgumentException` | — | Invalid query builder or parameter values |
+| `TypesenseCollectionAlreadyExistsException` | `Typesense\Exceptions\ObjectAlreadyExists` | `409` | Creating or cloning to an existing collection name |
+| `TypesenseCollectionNotFoundException` | `Typesense\Exceptions\ObjectNotFound` | `404` | Accessing, updating, cloning, or deleting a missing collection |
+| `TypesenseDocumentNotFoundException` | `Typesense\Exceptions\ObjectNotFound` | `404` | `findOrFail()` on a missing document ID |
 
 ```php
-$typesense->validator()->query()::validateSearch($search);
-$typesense->validator()->schema()::validateFields($fields);
-```
+use Yb\Typesense\Exceptions\Document\TypesenseDocumentNotFoundException;
+use Yb\Typesense\Exceptions\Query\QueryProcessingException;
+use Yb\Typesense\Exceptions\Schema\TypesenseCollectionAlreadyExistsException;
+use Yb\Typesense\Exceptions\Schema\TypesenseCollectionNotFoundException;
 
----
-
-# `Yb\Typesense\Exceptions\Query\QueryProcessingException`
-
-```php
-namespace Yb\Typesense\Exceptions\Query;
-
-class QueryProcessingException extends \InvalidArgumentException
-```
-
-Thrown by the query validator, the query transformer and the query/import parameter objects. Extends `InvalidArgumentException`, so existing `catch (InvalidArgumentException)` blocks keep working.
-
-```php
 try {
-  (new Query('users'))->limit(-1);
-} catch (QueryProcessingException $exception) {
-  $exception->getMessage(); // "`limit` must be an integer >= 0."
+    $doc = $typesense->repository()->document()->findOrFail('products', '9999');
+} catch (TypesenseCollectionNotFoundException $e) {
+    $missingCollection = $e->getCollectionName(); # 404
+} catch (TypesenseDocumentNotFoundException $e) {
+    $missingId = $e->getDocumentId();             # 404
+} catch (TypesenseCollectionAlreadyExistsException $e) {
+    $existing = $e->getCollectionName();          # 409
+} catch (QueryProcessingException $e) {
+    $reason = $e->getMessage();
 }
 ```
 
-Next: [Enums and reference](enums-and-reference.md)
+## Related Classes
+
+- `TypesenseValidator` · `TypesenseQueryValidator` · `TypesenseSchemaValidator`
+- `TypesenseTransformer` · `TypesenseQueryTransformer`
+- `QueryProcessingException` · `TypesenseCollectionAlreadyExistsException` · `TypesenseCollectionNotFoundException` · `TypesenseDocumentNotFoundException`

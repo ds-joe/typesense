@@ -26,6 +26,13 @@ Add an `@example` tag for query options that render to a Typesense parameter, sh
   $query->groupLimit(3) => ['group_limit' => 3]
 ```
 
+## Docs build
+
+- `docs/` and `README.md` are the editable source.
+- Regenerate the PHP reference with `composer docs:api` (phpDocumentor).
+- Render the Markdown guides to HTML with `composer docs:build` (PHP, no Node.js).
+- Check internal links with `composer docs:check`.
+
 ## Safe examples
 
 Use placeholders only: `YOUR_API_KEY`, `localhost`, `products`, `users`. Never put real credentials, tokens or private hosts in docs, PHPDoc or commit messages.

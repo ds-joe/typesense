@@ -30,6 +30,7 @@ Scope: rules for anyone (human-assisted or automated) working on the `Yb\Typesen
 
 - `php -l` on every changed PHP file.
 - `composer test` (PHPUnit; the suite is currently empty) and `composer cs-fix` (PHP-CS-Fixer) - both are defined in `composer.json`.
+- Docs build: `composer docs:api` regenerates the PHP reference and `composer docs:build` renders the Markdown guides to HTML under `build/docs`. `docs/` and `README.md` remain the editable source.
 
 ## Skills
 

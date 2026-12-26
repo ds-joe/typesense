@@ -20,8 +20,11 @@
     "typesense/typesense-php": "^6.1"
   },
   "require-dev": {
+    "friendsofphp/php-cs-fixer": "^3.0",
+    "league/commonmark": "^2.11",
+    "phpdocumentor/shim": "^3",
     "phpunit/phpunit": "^11.0",
-    "friendsofphp/php-cs-fixer": "^3.0"
+    "scrivo/highlight.php": "^9.18"
   },
   "autoload": {
     "psr-4": {
@@ -35,13 +38,17 @@
   },
   "scripts": {
     "test": "phpunit",
-    "cs-fix": "php-cs-fixer fix"
+    "cs-fix": "php-cs-fixer fix",
+    "docs:api": "phpdoc run",
+    "docs:build": "php docs/render.php",
+    "docs:check": "php docs/check-links.php"
   },
   "config": {
     "sort-packages": true,
     "allow-plugins": {
       "php-http/discovery": true,
-      "phpstan/extension-installer": true
+      "phpstan/extension-installer": true,
+      "phpdocumentor/shim": true
     }
   },
   "minimum-stability": "dev",

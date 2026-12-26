@@ -1,183 +1,289 @@
 # Documents
 
-Documents are the records indexed inside a collection. This guide covers the document repository, the import/export parameter objects and the document exception.
+This guide covers every document operation in `TypesenseDocumentRepository`—searching, multi-search, single CRUD, bulk update/delete by filter, truncating, JSONL import, and export—with real PHP examples and array outputs.
+
+## Choosing the Right Read Method
+
+| Method | Best For | Missing Collection | Missing Document |
+|---|---|---|---|
+| `search(Query)` | Standard fluent queries | Throws `TypesenseCollectionNotFoundException` | Returns `found: 0, hits: []` |
+| `searchRaw(string, array)` | Escape hatch for raw Typesense params | Throws `TypesenseCollectionNotFoundException` | Returns `found: 0, hits: []` |
+| `multiSearch(array, ?QueryParameter, bool)` | Running multiple searches in one HTTP call | Handled by Typesense response | Per-result `found: 0` |
+| `find(string, string)` | Lookup by ID where missing is normal | Throws `TypesenseCollectionNotFoundException` | Returns `null` |
+| `findOrFail(string, string)` | Lookup by ID where missing is an error | Throws `TypesenseCollectionNotFoundException` | Throws `TypesenseDocumentNotFoundException` |
+| `all(string, ...)` | Exporting & decoding all matching docs | Throws `TypesenseCollectionNotFoundException` | Returns `[]` |
+| `export(string, ...)` | Raw JSONL stream for backups or ETL | Throws `TypesenseCollectionNotFoundException` | Returns `''` |
+
+## Searching Documents
+
+### Fluent `search()`
 
 ```php
-$documents = $typesense->repository()->document();
+use Yb\Typesense\Data\Query\Query;
+use Yb\Typesense\Data\Query\QueryFilter;
+use Yb\Typesense\Data\Query\QueryPaginate;
+use Yb\Typesense\Data\Query\QuerySearch;
+use Yb\Typesense\Enums\Query\QueryFilterTypeEnum;
 
-$documents->create('users', ['id' => '1', 'username' => 'john', 'created_at' => time()]);
-$documents->find('users', '1');
+$query = (new Query('products'))
+    ->search(new QuerySearch('mechanical keyboard'))
+    ->queryBy(['title', 'description'])
+    ->filterBy(new QueryFilter('price', [50, 200], QueryFilterTypeEnum::RANGE))
+    ->paginate(new QueryPaginate(perPage: 10, page: 1));
+
+$result = $typesense->repository()->document()->search($query);
 ```
 
-Every method resolves its collection through [TypesenseCollectionRepository](collections.md), so a missing collection throws `TypesenseCollectionNotFoundException` before the request is sent.
-
----
-
-# `Yb\Typesense\Repositories\TypesenseDocumentRepository`
+**Expected output** *(representative Typesense server response)*:
 
 ```php
-public function __construct(
-  TypesenseCollectionRepository $collection,
-  ?TypesenseTransformer $transformer = null
-)
+# Representative Typesense server response
+[
+    'facet_counts' => [],
+    'found' => 1,
+    'hits' => [
+        [
+            'document' => [
+                'id' => '101',
+                'title' => 'Mechanical Keyboard Pro',
+                'description' => 'Hot-swappable mechanical switches',
+                'price' => 129.99,
+            ],
+            'highlight' => [
+                'title' => [
+                    'matched_tokens' => ['Mechanical', 'Keyboard'],
+                    'snippet' => '<mark>Mechanical</mark> <mark>Keyboard</mark> Pro',
+                ],
+            ],
+            'text_match' => 578730123365187705,
+        ],
+    ],
+    'out_of' => 1240,
+    'page' => 1,
+    'request_params' => ['collection_name' => 'products', 'per_page' => 10, 'q' => 'mechanical keyboard'],
+    'search_time_ms' => 2,
+]
 ```
 
-| Method | Signature | Description |
-|---|---|---|
-| `setTransformer` | `setTransformer(TypesenseTransformer $transformer): self` | Inject the master transformer. |
-| `transformer` | `transformer(): TypesenseTransformer` | Get or lazily create it. |
-| `search` | `search(Query $query): array` | Validate and render a [`Query`](queries.md), then search its collection. **Throws** `TypesenseCollectionNotFoundException`, `QueryProcessingException`. |
-| `searchRaw` | `searchRaw(string $collection, array $params): array` | Search with raw Typesense parameters. **Throws** `TypesenseCollectionNotFoundException`. |
-| `multiSearch` | `multiSearch(array $queries, ?QueryParameter $common = null, bool $union = false): array` | Run several queries in one request. **Throws** `TypesenseCollectionNotFoundException`, `QueryProcessingException`. |
-| `find` | `find(string $collection, string $id): ?array` | Document by id, or `null` when the document is missing. **Throws** `TypesenseCollectionNotFoundException`. |
-| `findOrFail` | `findOrFail(string $collection, string $id): array` | Document by id. **Throws** `TypesenseCollectionNotFoundException`, `TypesenseDocumentNotFoundException`. |
-| `all` | `all(string $collection, DocumentExportParameter\|QueryFilter\|array\|null $parameter = null): array` | Decoded documents (via export). **Throws** `TypesenseCollectionNotFoundException`, `JsonException`. |
-| `create` | `create(string $collection, array $document): array` | Index one document. **Throws** `TypesenseCollectionNotFoundException`. |
-| `upsert` | `upsert(string $collection, array $document): array` | Create or replace one document. **Throws** `TypesenseCollectionNotFoundException`. |
-| `update` | `update(string $collection, string $id, array $document): array` | Merge fields into one document. **Throws** `TypesenseCollectionNotFoundException`. |
-| `updateBy` | `updateBy(string $collection, array $document, string\|QueryFilter\|array $filterBy): array` | Merge fields into every document matching a filter. **Throws** `TypesenseCollectionNotFoundException`. |
-| `delete` | `delete(string $collection, string $id): array` | Delete one document. **Throws** `TypesenseCollectionNotFoundException`. |
-| `deleteBy` | `deleteBy(string $collection, string\|QueryFilter\|array $filterBy): array` | Delete every document matching a filter. **Throws** `TypesenseCollectionNotFoundException`. |
-| `truncate` | `truncate(string $collection): array` | Delete every document in the collection. **Throws** `TypesenseCollectionNotFoundException`. |
-| `import` | `import(string $collection, array $documents, ?DocumentImportParameter $parameter = null): mixed` | Bulk import. Empty `$documents` returns `[]`. **Throws** `TypesenseCollectionNotFoundException`. |
-| `export` | `export(string $collection, DocumentExportParameter\|QueryFilter\|array\|null $parameter = null): string` | JSONL export. **Throws** `TypesenseCollectionNotFoundException`. |
+### Raw `searchRaw()`
 
-**Filter inputs** (`updateBy`, `deleteBy`, `all`, `export`): a raw expression string (`'status:=active'`), one `QueryFilter`, or a list of `QueryFilter` objects. Filters are compiled by `TypesenseQueryTransformer::toFilterExpression()` (see [Queries](queries.md)).
-
-**`multiSearch`**
+Use `searchRaw()` when you need Typesense parameters not yet exposed on `Query` (such as `facet_by` or joined `sort_by`).
 
 ```php
-$results = $documents->multiSearch(
-  [
-    (new Query('users'))->search(new QuerySearch('john'))->queryBy('username'),
-    (new Query('products'))->search(new QuerySearch('hat'))->queryBy('title'),
-  ],
-  common: (new QueryParameter())->merge(['limit' => 10]),
-  union: false
+$result = $typesense->repository()->document()->searchRaw('products', [
+    'q' => 'keyboard',
+    'query_by' => 'title',
+    'facet_by' => 'category',
+    'per_page' => 5,
+]);
+```
+
+**Expected output** *(representative Typesense server response)*:
+
+```php
+# Representative Typesense server response
+[
+    'facet_counts' => [
+        [
+            'field_name' => 'category',
+            'counts' => [['count' => 12, 'value' => 'peripherals']],
+        ],
+    ],
+    'found' => 12,
+    'hits' => [
+        ['document' => ['id' => '101', 'title' => 'Mechanical Keyboard Pro', 'category' => 'peripherals']],
+    ],
+    'out_of' => 1240,
+    'page' => 1,
+]
+```
+
+### Multi-Search `multiSearch()`
+
+Runs multiple `Query` objects in one `POST /multi_search` call.
+
+```php
+use Yb\Typesense\Data\Query\Query;
+use Yb\Typesense\Data\Query\QueryParameter;
+use Yb\Typesense\Data\Query\QuerySearch;
+use Yb\Typesense\Enums\Query\QueryParameterEnum;
+
+$common = (new QueryParameter())->set(QueryParameterEnum::QUERY_BY, 'title');
+
+$response = $typesense->repository()->document()->multiSearch(
+    queries: [
+        (new Query('products'))->search(new QuerySearch('keyboard')),
+        (new Query('articles'))->search(new QuerySearch('keyboard')),
+    ],
+    common: $common,
+    union: false,
 );
 ```
 
-Each `Query` keeps its own collection; `$common` is a [`QueryParameter`](queries.md) bag whose entries are sent as URL parameters for every search (`toArray()` returns them without defaults, and keys are limited to `QueryParameterEnum` values); `union: true` merges all hits into one ranked list. An empty list or a non-`Query` entry throws `QueryProcessingException`.
-
----
-
-# `Yb\Typesense\Data\Query\DocumentImportParameter`
-
-Options for a bulk import.
+**Expected output** *(representative Typesense server response)*:
 
 ```php
-public function __construct(
-  DocumentImportActionEnum $action = DocumentImportActionEnum::UPSERT,
-  int $batchSize = 500,                                        // >= 1
-  bool $returnId = false,                                       // echo ids in the response
-  bool $returnDoc = false,                                      // echo indexed documents
-  ?DocumentImportDirtyValuesEnum $dirtyValues = null           // mismatched-type behavior
-)
+# Representative Typesense server response
+[
+    'results' => [
+        ['found' => 12, 'hits' => [['document' => ['id' => '101', 'title' => 'Mechanical Keyboard Pro']]]],
+        ['found' => 3, 'hits' => [['document' => ['id' => '9', 'title' => 'Best Keyboard Switches']]]],
+    ],
+]
 ```
 
-**Throws:** `QueryProcessingException` when `batchSize < 1` (also from `setBatchSize()`).
-
-| Method | Signature |
-|---|---|
-| `getAction` / `setAction` | `getAction(): DocumentImportActionEnum` / `setAction(DocumentImportActionEnum $action): self` |
-| `getBatchSize` / `setBatchSize` | `getBatchSize(): int` / `setBatchSize(int $batchSize): self` |
-| `getReturnId` / `setReturnId` | `getReturnId(): bool` / `setReturnId(bool $returnId): self` |
-| `getReturnDoc` / `setReturnDoc` | `getReturnDoc(): bool` / `setReturnDoc(bool $returnDoc): self` |
-| `getDirtyValues` / `setDirtyValues` | `getDirtyValues(): ?DocumentImportDirtyValuesEnum` / `setDirtyValues(?DocumentImportDirtyValuesEnum $dirtyValues): self` |
-| `toArray` | `toArray(): array` — `action` and `batch_size` always; `return_id`, `return_doc`, `dirty_values` only when set |
+## Finding & Reading Documents
 
 ```php
-$parameter = new DocumentImportParameter(
-  action: DocumentImportActionEnum.EMPLACE,
-  batchSize: 100,
-  dirtyValues: DocumentImportDirtyValuesEnum::COERCE_OR_DROP
+$docs = $typesense->repository()->document();
+
+# Returns null when doc is missing (still throws if collection is missing)
+$doc = $docs->find('products', '101');
+$missing = $docs->find('products', 'does-not-exist');
+
+# Throws TypesenseDocumentNotFoundException when missing
+$required = $docs->findOrFail('products', '101');
+
+# Export & decode all matching docs into a PHP array
+use Yb\Typesense\Data\Query\QueryFilter;
+use Yb\Typesense\Enums\Query\QueryFilterTypeEnum;
+
+$peripherals = $docs->all(
+    'products',
+    new QueryFilter('category', 'peripherals', QueryFilterTypeEnum::EXACT),
+);
+```
+
+**Expected outputs** *(representative Typesense server responses)*:
+
+```php
+# find('products', '101')
+['id' => '101', 'title' => 'Mechanical Keyboard Pro', 'price' => 129.99]
+
+# find('products', 'does-not-exist')
+null
+
+# all('products', QueryFilter('category', 'peripherals', EXACT))
+[
+    ['id' => '101', 'title' => 'Mechanical Keyboard Pro', 'category' => 'peripherals'],
+    ['id' => '104', 'title' => 'Wireless Mouse', 'category' => 'peripherals'],
+]
+```
+
+## Creating, Upserting & Updating Documents
+
+```php
+$docs = $typesense->repository()->document();
+
+# Create (fails if id exists)
+$created = $docs->create('products', [
+    'id' => '201',
+    'title' => 'Studio Headphones',
+    'price' => 199.00,
+]);
+
+# Upsert (create or replace)
+$saved = $docs->upsert('products', [
+    'id' => '201',
+    'title' => 'Studio Headphones MK2',
+    'price' => 219.00,
+]);
+
+# Partial update by ID
+$updated = $docs->update('products', '201', ['price' => 189.00]);
+
+# Partial update by filter
+use Yb\Typesense\Data\Query\QueryFilter;
+use Yb\Typesense\Enums\Query\QueryFilterTypeEnum;
+
+$bulkUpdated = $docs->updateBy(
+    'products',
+    ['in_stock' => false],
+    new QueryFilter('category', 'clearance', QueryFilterTypeEnum::EXACT),
+);
+```
+
+**Expected output** *(representative Typesense server responses)*:
+
+```php
+# update('products', '201', ['price' => 189.00])
+['id' => '201', 'title' => 'Studio Headphones MK2', 'price' => 189.00]
+
+# updateBy(...)
+['num_updated' => 14]
+```
+
+## Deleting & Truncating Documents
+
+```php
+$docs = $typesense->repository()->document();
+
+$deleted   = $docs->delete('products', '201');
+$byFilter  = $docs->deleteBy('products', 'price:<10');
+$truncated = $docs->truncate('products');
+```
+
+**Expected output** *(representative Typesense server responses)*:
+
+```php
+# delete('products', '201')
+['id' => '201', 'title' => 'Studio Headphones MK2', 'price' => 189.00]
+
+# deleteBy('products', 'price:<10')
+['num_deleted' => 5]
+
+# truncate('products')
+['num_deleted' => 1240]
+```
+
+## Bulk Import & Export
+
+```php
+use Yb\Typesense\Data\Query\DocumentExportParameter;
+use Yb\Typesense\Data\Query\DocumentImportParameter;
+use Yb\Typesense\Enums\Document\DocumentImportActionEnum;
+use Yb\Typesense\Enums\Document\DocumentImportDirtyValuesEnum;
+
+$docs = $typesense->repository()->document();
+
+# Bulk import
+$importParams = new DocumentImportParameter(
+    action: DocumentImportActionEnum::UPSERT,
+    batchSize: 250,
+    returnId: true,
+    dirtyValues: DocumentImportDirtyValuesEnum::COERCE_OR_DROP,
 );
 
-$parameter->toArray();
-// ['action' => 'emplace', 'batch_size' => 100, 'dirty_values' => 'coerce_or_drop']
+$results = $docs->import('products', [
+    ['id' => '301', 'title' => 'Monitor Stand', 'price' => 79.00],
+    ['id' => '302', 'title' => 'Desk Mat', 'price' => 29.00],
+], $importParams);
+
+# Export as raw JSONL
+$jsonl = $docs->export('products', new DocumentExportParameter(
+    filterBy: 'price:>=100',
+    includeFields: ['id', 'title', 'price'],
+    excludeFields: ['embedding'],
+));
 ```
 
----
-
-# `Yb\Typesense\Data\Query\DocumentExportParameter`
-
-Options for an export.
+**Expected outputs** *(representative Typesense server responses)*:
 
 ```php
-public function __construct(
-  QueryFilter|array|string|null $filterBy = null,  // raw expression, one filter or a list
-  array $includeFields = [],                      // list<string>
-  array $excludeFields = []                       // list<string>
-)
+# import(...)
+[
+    ['success' => true, 'id' => '301'],
+    ['success' => true, 'id' => '302'],
+]
 ```
 
-**Throws:** `QueryProcessingException` for a whitespace-only filter string, an invalid filter field/list, or a non-string/empty field name.
-
-| Method | Signature |
-|---|---|
-| `getFilterBy` / `setFilterBy` | `getFilterBy(): QueryFilter\|array\|string\|null` / `setFilterBy(QueryFilter\|array\|string\|null $filterBy): self` (empty string clears it) |
-| `getIncludeFields` / `setIncludeFields` | `getIncludeFields(): array` / `setIncludeFields(array $includeFields): self` |
-| `getExcludeFields` / `setExcludeFields` | `getExcludeFields(): array` / `setExcludeFields(array $excludeFields): self` |
-| `toArray` | `toArray(): array` — omits empty values; `filter_by` stays as given (the repository compiles filter objects) |
-
-```php
-$parameter = new DocumentExportParameter(filterBy: 'status:=active', includeFields: ['id', 'title']);
-
-$parameter->toArray();
-// ['filter_by' => 'status:=active', 'include_fields' => 'id,title']
-
-// A filter object or list works too; the document repository compiles it.
-$parameter = new DocumentExportParameter(
-  filterBy: [new QueryFilter('status', 'active', QueryFilterTypeEnum::EXACT)]
-);
-
-$typesense->repository()->document()->all('products', $parameter);
+```jsonl
+{"id":"101","title":"Mechanical Keyboard Pro","price":129.99}
+{"id":"103","title":"Webcam 4K","price":159.0}
 ```
 
----
+## Related Classes
 
-# `Yb\Typesense\Enums\Document\DocumentImportActionEnum`
-
-Action applied to every document of an import.
-
-| Case | Value | Behavior |
-|---|---|---|
-| `CREATE` | `create` | Create only; an existing id fails. |
-| `UPDATE` | `update` | Partial update; a missing id fails. |
-| `UPSERT` | `upsert` | Create when missing, otherwise replace. |
-| `EMPLACE` | `emplace` | Create when missing, otherwise merge fields. |
-
-> `delete` is intentionally absent: the Typesense server rejects it as an import action. Use `delete()` / `deleteBy()` on the repository instead.
-
----
-
-# `Yb\Typesense\Enums\Document\DocumentImportDirtyValuesEnum`
-
-Mismatched field-type behavior (`dirty_values`).
-
-| Case | Value | Behavior |
-|---|---|---|
-| `COERCE_OR_REJECT` | `coerce_or_reject` | Coerce, reject the write if coercion fails. |
-| `COERCE_OR_DROP` | `coerce_or_drop` | Coerce, drop the field if coercion fails. |
-| `DROP` | `drop` | Drop the mismatched field, index the rest. |
-| `REJECT` | `reject` | Reject the whole document. |
-
----
-
-# `Yb\Typesense\Exceptions\Document\TypesenseDocumentNotFoundException`
-
-```php
-public function __construct(string $collectionName, string $documentId, ?Throwable $previous = null)
-```
-
-Extends `Typesense\Exceptions\ObjectNotFound` (code `404`). Accessors: `getCollectionName(): string`, `getDocumentId(): string`.
-
-```php
-try {
-  $documents->findOrFail('users', 'missing');
-} catch (TypesenseDocumentNotFoundException $exception) {
-  $exception->getDocumentId(); // "missing"
-}
-```
-
-Next: [Queries](queries.md) · [Validation and transformation](validation-and-transformation.md)
+- `TypesenseDocumentRepository` · `DocumentImportParameter` · `DocumentExportParameter`
+- `DocumentImportActionEnum` · `DocumentImportDirtyValuesEnum`
+- `TypesenseDocumentNotFoundException` · `TypesenseCollectionNotFoundException`
